@@ -1,0 +1,16 @@
+{
+  "$schema": "../../docs/lowpoly.schema.json",
+  "id": "random-dice",
+  "title": "随机骰子 3D",
+  "subtitle": "十五格骰子盘 · 合成塔防",
+  "description": "在 5×3 骰子盘上召唤、合成、强化骰子，抵御一波波怪物；与 AI 镜像对手比拼三颗心，先崩盘的一方出局。",
+  "tags": ["塔防", "骰子", "策略", "3D", "单人"],
+  "status": "playable",
+  "entry": "game.html",
+  "cover": "cover.svg",
+  "accent": "#b18cff",
+  "order": 30,
+  "players": "1 人",
+  "genre": "骰子塔防",
+  "repo": "https://github.com/Fzcpp/random-dice"
+}

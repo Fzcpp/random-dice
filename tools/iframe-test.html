@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>random-dice · iframe 冒烟测试</title>
+<style>
+  html, body { margin: 0; background: #05070d; color: #c9d1e3; font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+  #frame { display: block; margin: 0 auto; border: 1px solid #2a3150; background: #0b0e17; }
+  #log { margin: 8px 12px; white-space: pre-wrap; color: #9aa4c0; }
+  button { padding: 4px 10px; background: #232a45; color: #e8ecff; border: 1px solid #3a4470; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <span>iframe 尺寸 <b id="size"></b></span>
+  <button id="open" type="button">在新标签页打开</button>
+  <span>地址参数：<code>?w=800&amp;h=600</code></span>
+</header>
+<iframe id="frame" title="随机骰子 3D"></iframe>
+<pre id="log"></pre>
+<script>
+  // 用法：node tools/serve.mjs 8792 . 后打开 /tools/iframe-test.html?w=800&h=600
+  // 用来验证游戏在 iframe 里的窄屏布局、lowpoly:ready 与 lowpoly:exit 消息。
+  const q = new URLSearchParams(location.search);
+  const w = Math.max(320, Number(q.get('w') || 800));
+  const h = Math.max(320, Number(q.get('h') || 600));
+  const frame = document.getElementById('frame');
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+  document.getElementById('size').textContent = w + ' × ' + h;
+  window.__messages = [];
+  window.addEventListener('message', (ev) => {
+    if (ev.source !== frame.contentWindow) return;
+    window.__messages.push(ev.data);
+    document.getElementById('log').textContent += '[' + new Date().toLocaleTimeString() + '] ' + JSON.stringify(ev.data) + '\n';
+  });
+  frame.src = '../site/game.html';
+  document.getElementById('open').addEventListener('click', () => window.open('../site/game.html', '_blank'));
+</script>
+</body>
+</html>
