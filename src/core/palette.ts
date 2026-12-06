@@ -38,11 +38,16 @@ export function hsl(h: number, s: number, l: number): string {
 
 /** 基础色：背景、盘面、凹槽、路基、骰面底板、界面 */
 export const BASE_HEX = {
-  bg: '#070a18',
-  board: '#101632',
-  slot: '#1a2148',
-  gate: '#3a4170',
-  track: '#161d40',
+  bg: '#0a0e26',
+  board: '#161d44',
+  step: '#141b40',
+  ground: '#101638',
+  slot: '#222b5e',
+  gate: '#46508a',
+  track: '#1c2552',
+  rail: '#3f487c',
+  floor: '#0b1030',
+  pylon: '#2c3672',
   plate: '#141a33',
   panel: 'rgba(14,19,48,0.86)',
   text: '#eaf0ff',

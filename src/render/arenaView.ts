@@ -40,25 +40,6 @@ const RIM_HEX = '#8f7bff';
 
 const hex = (c: string): number => parseInt(c.slice(1), 16);
 
-let glowTex: THREE.CanvasTexture | null = null;
-
-export function glowTexture(): THREE.CanvasTexture {
-  if (glowTex) return glowTex;
-  const cv = document.createElement('canvas');
-  cv.width = 128;
-  cv.height = 128;
-  const c = cv.getContext('2d') as CanvasRenderingContext2D;
-  const g = c.createRadialGradient(64, 64, 2, 64, 64, 62);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.45)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g;
-  c.fillRect(0, 0, 128, 128);
-  glowTex = new THREE.CanvasTexture(cv);
-  glowTex.colorSpace = THREE.SRGBColorSpace;
-  return glowTex;
-}
-
 /** 格位四角括号：每角两条细臂，不盖住格位 */
 function bracketGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -129,7 +110,10 @@ function arrowGeometry(): THREE.BufferGeometry {
 }
 
 import { STATUS_HEX } from '../core/palette';
-import { buildMidline, scanTexture, zoneRibbon } from './arenaDecor';
+import { FLOOR_TOP, buildDust, buildGrid, buildMidline, glowTexture, rectGlowTexture, scanTexture, zoneRibbon } from './arenaDecor';
+
+// 柔光贴图与场地装饰几何体在 arenaDecor.ts 里；glowTexture 从那里再导出，供骰子 / 怪物 / 特效复用
+export { glowTexture };
 
 // ———————————————————————— 场地视图 ————————————————————————
 
@@ -158,6 +142,8 @@ export class ArenaView {
   private readonly rangeRing: THREE.Mesh;
   private readonly rangeMat: THREE.MeshBasicMaterial;
   private rangeSlot = -1;
+  /** 世界层的漂浮光尘（只有我方一侧建） */
+  private dust: THREE.Points | null = null;
 
   constructor(side: Side, assets: Assets) {
     this.side = side;
@@ -214,6 +200,29 @@ export class ArenaView {
     this.rangeRing.renderOrder = 3;
     this.group.add(this.rangeRing);
 
+    // 棋盘底部光晕：贴在台阶面上的一圈侧色柔光，只在轨道外沿之外露出来
+    const halo = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.6, 8.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: rectGlowTexture(), color: this.gateColor, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    halo.position.y = -0.012;
+    halo.renderOrder = -1;
+    this.group.add(halo);
+
+    // 盘面光斑：中心一片 + 四角各一片，亮度很低，不盖点数
+    const pool = (x: number, z: number, w: number, d: number, opacity: number): void => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: glowTexture(), color: this.gateColor, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      m.position.set(x, 0.064, z);
+      this.group.add(m);
+    };
+    pool(0, 0, 5.6, 3.6, 0.1);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) pool(sx * 2.25, sz * 1.35, 1.9, 1.9, 0.13);
+    }
+
     if (side === 0) {
       // 我方格位标记：四角括号
       const geo = bracketGeometry();
@@ -232,13 +241,46 @@ export class ArenaView {
       const mid = buildMidline();
       mid.position.z = -SIDE_Z;
       this.group.add(mid);
+      // 网格地面与漂浮光尘：世界层，只建一份
+      const grid = buildGrid(44, 40, 2, new THREE.Color('#6f7dff'), 0.42);
+      grid.position.set(0, FLOOR_TOP + 0.006, -SIDE_Z);
+      this.group.add(grid);
+      this.dust = buildDust(220);
+      this.dust.position.z = -SIDE_Z;
+      this.group.add(this.dust);
     }
   }
 
-  /** 世界层：地面台阶与外圈装饰只显示一份，中心在世界原点 */
+  /** 世界层：地面、台阶、描边、外圈装饰、能量塔与晶簇只显示一份，中心在世界原点 */
   private dressWorld(model: THREE.Group, side: Side): void {
+    const worldNodes = ['ground', 'ground_step', 'base_trim', 'env_floor', 'env_pylon', 'env_crystal_a', 'env_crystal_b'] as const;
+    /** 一定在世界坐标里建好的节点（Z 向跨度不足以用 WORLD_SPAN 判断） */
+    const worldBuilt = new Set<string>(['base_trim', 'env_floor', 'env_pylon', 'env_crystal_a', 'env_crystal_b']);
     const box = new THREE.Box3();
-    for (const name of ['ground', 'ground_step', 'decor_outer', 'decor_glow'] as const) {
+    const matte = (m: THREE.MeshStandardMaterial, color: string, roughness = 0.85): void => {
+      m.color.set(color);
+      m.emissive.set(0x000000);
+      m.emissiveIntensity = 0;
+      m.roughness = roughness;
+      m.metalness = 0;
+      m.flatShading = true;
+    };
+    const lamp = (m: THREE.MeshStandardMaterial, color: string, level: number): void => {
+      m.color.set(color).multiplyScalar(0.25);
+      m.emissive.set(color);
+      m.emissiveIntensity = level;
+      m.roughness = 0.4;
+      m.metalness = 0;
+    };
+    const gem = (m: THREE.MeshStandardMaterial, color: string): void => {
+      m.color.set(color).multiplyScalar(0.7);
+      m.emissive.set(color);
+      m.emissiveIntensity = GLOW_LEVEL.L0;
+      m.roughness = 0.3;
+      m.metalness = 0;
+      m.flatShading = true;
+    };
+    for (const name of worldNodes) {
       const node = model.getObjectByName(name);
       if (!node) continue;
       if (side !== 0) {
@@ -246,7 +288,7 @@ export class ArenaView {
         continue;
       }
       box.setFromObject(node);
-      if (box.max.z - box.min.z >= WORLD_SPAN) {
+      if (worldBuilt.has(name) || box.max.z - box.min.z >= WORLD_SPAN) {
         // 新模型：节点本身就在世界坐标里，挪回世界原点
         node.position.z -= SIDE_Z;
       } else if (name === 'ground') {
@@ -256,21 +298,27 @@ export class ArenaView {
       } else {
         node.visible = false;
       }
-      if (name === 'ground' || name === 'ground_step') {
+      if (name === 'ground' || name === 'ground_step' || name === 'env_floor') {
         node.traverse((o) => {
           o.castShadow = false;
         });
       }
     }
-    // 外圈细灯：轮廓光的紫色，L0
-    for (const m of nodeMeshes(model, 'decor_glow')) {
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (!mat || !mat.isMeshStandardMaterial) continue;
-      mat.color.set(RIM_HEX).multiplyScalar(0.25);
-      mat.emissive.set(RIM_HEX);
-      mat.emissiveIntensity = GLOW_LEVEL.L0;
-      mat.roughness = 0.4;
-    }
+    // 世界层材质：越往外越暗；描边与外圈细灯用轮廓光紫，晶簇近侧青 / 远侧品红
+    const each = (name: string, fn: (m: THREE.MeshStandardMaterial) => void): void => {
+      for (const mesh of nodeMeshes(model, name)) {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (!mat || !mat.isMeshStandardMaterial) continue;
+        fn(mat);
+      }
+    };
+    each('ground', (m) => matte(m, BASE_HEX.ground));
+    each('ground_step', (m) => matte(m, BASE_HEX.step));
+    each('env_floor', (m) => matte(m, BASE_HEX.floor, 0.9));
+    each('env_pylon', (m) => matte(m, BASE_HEX.pylon, 0.7));
+    each('base_trim', (m) => lamp(m, RIM_HEX, GLOW_LEVEL.L1));
+    each('env_crystal_a', (m) => gem(m, SIDE_HEX[0]));
+    each('env_crystal_b', (m) => gem(m, SIDE_HEX[1]));
   }
 
   /** 棋盘层：盘面 / 格位 / 路径哑光，侧色灯带与灯管 L0 发光，门内幕面换成扫描线材质 */
@@ -303,6 +351,8 @@ export class ArenaView {
     each('track', (m) => matte(m, BASE_HEX.track));
     each('board_edge', glow);
     each('track_glow', glow);
+    each('track_rail', (m) => matte(m, BASE_HEX.rail));
+    each('board_trim', glow);
     each('lamp', (m) => matte(m, BASE_HEX.gate));
     each('lamp_glow', (m) => {
       glow(m);
@@ -408,5 +458,10 @@ export class ArenaView {
     this.gateMat.opacity = 0.34 + Math.sin(time * 2.4) * 0.1 + p * 0.6;
     const s = 1 + p * 0.35;
     this.gateGlow.scale.set(s, 1, s);
+
+    if (this.dust) {
+      this.dust.rotation.y = time * 0.012;
+      this.dust.position.y = Math.sin(time * 0.4) * 0.15;
+    }
   }
 }

@@ -1,5 +1,6 @@
 // 渲染器、相机与灯光。相机自动把两块棋盘框进 HUD 留出的安全区。
 import * as THREE from 'three';
+import { BASE_HEX } from '../core/palette';
 import { SIDE_Z } from './layout';
 
 export interface Insets {
@@ -13,7 +14,12 @@ const ELEVATION = (55 * Math.PI) / 180;
 const FOV = 30;
 /** 安全区四周再留一圈边距，避免棋盘贴到 HUD 边缘 */
 const SAFE_PAD = 14;
-const BG = 0x070a18;
+/** 安全区再缩一圈：镜头略微拉远，给场边环境留出画面 */
+const ZOOM_OUT = 0.9;
+const BG = parseInt(BASE_HEX.bg.slice(1), 16);
+/** 镜头呼吸：水平与垂直方向的漂移幅度（世界单位） */
+const BREATH_X = 0.16;
+const BREATH_Y = 0.09;
 
 function fitPoints(): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
@@ -53,20 +59,24 @@ export class Stage {
   private shakeAmp = 0;
   private shakeT = 0;
   private dirty = true;
+  /** 手动镜头（陈列页的自由镜头）：不叠加呼吸与自动对准 */
+  manualCamera = false;
+  private breathT = 0;
+  private readonly home = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.3;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene.background = new THREE.Color(BG);
     this.scene.fog = new THREE.Fog(BG, 40, 80);
 
-    const hemi = new THREE.HemisphereLight(0xcfd8ff, 0x141833, 1.0);
+    const hemi = new THREE.HemisphereLight(0xcfd8ff, 0x141833, 1.2);
     this.scene.add(hemi);
 
     const key = new THREE.DirectionalLight(0xfff1dc, 2.2);
@@ -84,7 +94,7 @@ export class Stage {
     key.shadow.normalBias = 0.03;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x8f7bff, 1.1);
+    const rim = new THREE.DirectionalLight(0x8f7bff, 1.45);
     rim.position.set(8, 6, -10);
     this.scene.add(rim);
 
@@ -114,6 +124,7 @@ export class Stage {
 
   private place(dist: number): void {
     this.camera.position.copy(this.dir).multiplyScalar(dist);
+    this.home.copy(this.camera.position);
     this.camera.lookAt(0, 0, 0);
     this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
@@ -140,8 +151,8 @@ export class Stage {
 
   private fit(w: number, h: number): void {
     const ins = this.insets;
-    const freeW = Math.max(40, w - ins.left - ins.right - SAFE_PAD * 2);
-    const freeH = Math.max(40, h - ins.top - ins.bottom - SAFE_PAD * 2);
+    const freeW = Math.max(40, (w - ins.left - ins.right - SAFE_PAD * 2) * ZOOM_OUT);
+    const freeH = Math.max(40, (h - ins.top - ins.bottom - SAFE_PAD * 2) * ZOOM_OUT);
     let lo = 6;
     let hi = 160;
     for (let i = 0; i < 30; i++) {
@@ -171,6 +182,17 @@ export class Stage {
   }
 
   render(dt: number): void {
+    // 镜头呼吸：位置不回退，拾取与投影始终和画面一致
+    if (!this.manualCamera) {
+      this.breathT += dt;
+      this.camera.position.set(
+        this.home.x + Math.sin(this.breathT * 0.33) * BREATH_X,
+        this.home.y + Math.sin(this.breathT * 0.21 + 1.7) * BREATH_Y,
+        this.home.z,
+      );
+      this.camera.lookAt(0, 0, 0);
+      this.camera.updateMatrixWorld(true);
+    }
     if (this.shakeAmp > 0.0005) {
       this.shakeT += dt * 46;
       this.basePos.copy(this.camera.position);

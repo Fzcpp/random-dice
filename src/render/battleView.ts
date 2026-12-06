@@ -69,9 +69,18 @@ export class BattleView {
   constructor(stage: Stage, assets: Assets, floaterRoot: HTMLElement) {
     this.stage = stage;
     this.assets = assets;
+    // 构造发生在模型加载之前，这里先放一份替身几何；加载完成后由 rebuildArenas() 换成正式模型
     this.arenas = [new ArenaView(0, assets), new ArenaView(1, assets)];
     stage.scene.add(this.arenas[0].group, this.arenas[1].group);
     this.fx = new Effects(stage, floaterRoot, assets);
+  }
+
+  /** 模型加载完成后调用：把两块场地换成正式模型（必须在 assets.load() 之后） */
+  rebuildArenas(): void {
+    this.stage.scene.remove(this.arenas[0].group, this.arenas[1].group);
+    this.arenas[0] = new ArenaView(0, this.assets);
+    this.arenas[1] = new ArenaView(1, this.assets);
+    this.stage.scene.add(this.arenas[0].group, this.arenas[1].group);
   }
 
   get canvas(): HTMLCanvasElement {

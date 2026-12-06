@@ -90,6 +90,13 @@ body {
   touch-action: none;
 }
 
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, rgba(4, 6, 18, 0) 55%, rgba(4, 6, 18, 0.5) 100%);
+}
+
 #ui {
   position: absolute;
   inset: 0;

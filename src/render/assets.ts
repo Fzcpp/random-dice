@@ -33,7 +33,7 @@ export const MODEL_NAMES = [
 export type ModelName = (typeof MODEL_NAMES)[number];
 
 /** 不投影的节点：发光体、幕面、假泛光壳 */
-const NO_SHADOW = /^(halo|curtain|.*_glow|.*_tube|board_edge|track_glow)$/;
+const NO_SHADOW = /^(halo|curtain|.*_glow|.*_tube|.*_trim|board_edge|track_glow|env_grid)$/;
 
 function hex(c: string): number {
   return parseInt(c.slice(1), 16);
@@ -181,9 +181,52 @@ function fallbackArena(): THREE.Group {
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       g.add(mesh('lamp', new THREE.CylinderGeometry(0.1, 0.13, 0.5, 5).translate(sx * 4.25, 0.25, sz * 3.25), std(0x232845)));
-      g.add(mesh('lamp_glow', new THREE.OctahedronGeometry(0.11).translate(sx * 4.25, 0.62, sz * 3.25), glow));
+      g.add(mesh('lamp_glow', new THREE.OctahedronGeometry(0.16).translate(sx * 4.25, 1.38, sz * 3.25), glow));
     }
   }
+  // 轨道护栏与外沿描边（棋盘层）
+  const rail = std(hex(BASE_HEX.rail), 0, 0.55);
+  for (const s of [-1, 1]) {
+    g.add(mesh('track_rail', new THREE.BoxGeometry(7.84, 0.05, 0.08).translate(0, 0.025, s * 2.88), rail));
+    g.add(mesh('board_trim', new THREE.BoxGeometry(8.0, 0.03, 0.05).translate(0, -0.005, s * 2.975), glow));
+    g.add(mesh('track_rail', new THREE.BoxGeometry(0.08, 0.05, 5.84).translate(s * 3.88, 0.025, 0), rail));
+    g.add(mesh('board_trim', new THREE.BoxGeometry(0.05, 0.03, 6.0).translate(s * 3.975, -0.005, 0), glow));
+  }
+  // 世界层：大地面、台阶描边、场边能量塔与晶簇（中心在世界原点）
+  const floor = mesh('env_floor', new THREE.BoxGeometry(48, 0.14, 44).translate(0, -0.63, 0), std(hex(BASE_HEX.floor), 0, 0.9));
+  floor.castShadow = false;
+  g.add(floor);
+  const trims = new THREE.Group();
+  trims.name = 'base_trim';
+  const rimGlow = std(hex('#8f7bff'), hex('#8f7bff'), 0.4);
+  const trim = (w: number, h: number, d: number, x: number, y: number, z: number): void => {
+    const m = mesh('base_trim', new THREE.BoxGeometry(w, h, d).translate(x, y, z), rimGlow);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    trims.add(m);
+  };
+  for (const s of [-1, 1]) {
+    trim(10.6, 0.02, 0.05, 0, -0.01, s * 8.3);
+    trim(13.4, 0.02, 0.05, 0, -0.05, s * 9.3);
+    trim(0.05, 0.02, 16.6, s * 5.3, -0.01, 0);
+    trim(0.05, 0.02, 18.6, s * 6.7, -0.05, 0);
+  }
+  g.add(trims);
+  const pylons = new THREE.Group();
+  pylons.name = 'env_pylon';
+  const crystalsA = new THREE.Group();
+  crystalsA.name = 'env_crystal_a';
+  const crystalsB = new THREE.Group();
+  crystalsB.name = 'env_crystal_b';
+  const pylonMat = std(hex(BASE_HEX.pylon), 0, 0.7);
+  const gemA = std(hex(SIDE_HEX[0]), hex(SIDE_HEX[0]), 0.3);
+  const gemB = std(hex(SIDE_HEX[1]), hex(SIDE_HEX[1]), 0.3);
+  const spots: [number, number, number][] = [[-8.3, -6.2, 2.3], [-9.1, -2.6, 1.7], [-8.0, 1.9, 2.0], [-8.9, 6.1, 1.6], [8.4, -6.0, 2.1], [9.2, -2.2, 1.8], [8.1, 2.3, 2.4], [8.8, 6.3, 1.5]];
+  spots.forEach(([x, z, h], i) => {
+    pylons.add(mesh('env_pylon_' + (i + 1), new THREE.CylinderGeometry(0.13, 0.21, h, 6).translate(x, -0.42 + h / 2, z), pylonMat));
+    (z < 0 ? crystalsB : crystalsA).add(mesh((z < 0 ? 'env_crystal_b_' : 'env_crystal_a_') + (i + 1), new THREE.OctahedronGeometry(0.2).translate(x, -0.42 + h + 0.3, z), z < 0 ? gemB : gemA));
+  });
+  g.add(pylons, crystalsA, crystalsB);
   return g;
 }
 

@@ -42,6 +42,11 @@ export class App {
     this.embedded = window.parent !== window;
     this.stage = new Stage(canvas);
 
+    // 暗角：只压画面四周，不遮 HUD
+    const vignette = document.createElement('div');
+    vignette.className = 'vignette';
+    canvas.insertAdjacentElement('afterend', vignette);
+
     const floaters = document.createElement('div');
     floaters.id = 'floaters';
     ui.appendChild(floaters);
@@ -74,6 +79,7 @@ export class App {
   async start(): Promise<void> {
     this.screens.loading(0, 16);
     await this.assets.load('./assets/models/', (done, total) => this.screens.loading(done, total));
+    this.view.rebuildArenas();
     this.screens.closeOverlay();
 
     if (this.save.status === 'corrupt') {

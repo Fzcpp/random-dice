@@ -24,9 +24,10 @@ Node contract (the runtime picks materials by node name)
     enemy_*       : body, dark, core, halo
     boss_*        : body, dark, core, halo, accent (boss_magician + accent2)
     boulder       : rock, crack
-    arena         : ground, ground_step, board, board_edge, slot, track,
-                    track_glow, gate, gate_tube, curtain, lamp, lamp_glow,
-                    decor_outer, decor_glow
+    arena         : ground, ground_step, base_trim, env_floor, env_pylon,
+                    env_crystal_a, env_crystal_b, board, board_edge, slot,
+                    track, track_glow, track_rail, board_trim, gate, gate_tube,
+                    curtain, lamp, lamp_glow
 
 One variable = one node = one material, so every node below is a single
 forma variable with a single mat() at the end.
@@ -346,8 +347,13 @@ PALETTES = {
         "curtain": _glow("curtain", "#0B0F24", 0.25),
         "lamp": _std("lamp", "#232845", 0.80),
         "lamp_glow": _glow("lamp_glow", SIDE_HEX, 0.7),
-        "decor_outer": _std("decor_outer", "#0A0E20", 0.92),
-        "decor_glow": _glow("decor_glow", RIM_HEX, 0.5),
+        "base_trim": _glow("base_trim", RIM_HEX, 0.5),
+        "env_floor": _std("env_floor", "#0B1030", 0.90),
+        "env_pylon": _std("env_pylon", "#1C2350", 0.70),
+        "env_crystal_a": _glow("env_crystal_a", SIDE_HEX, 0.6),
+        "env_crystal_b": _glow("env_crystal_b", "#FF3D9A", 0.6),
+        "track_rail": _std("track_rail", "#3A4170", 0.55),
+        "board_trim": _glow("board_trim", SIDE_HEX, 0.6),
     },
 }
 
@@ -742,6 +748,23 @@ CELL_Z = (-1, 0, 1)
 CELL_HALF = 0.4
 CELL_CUT = 0.12
 BOARD_TOP = 0.06
+FLOOR_Y = -0.56      # 世界地面顶面 = ground 台阶的底面
+PYLONS = ((-8.3, -6.2, 2.3), (-9.1, -2.6, 1.7), (-8.0, 1.9, 2.0), (-8.9, 6.1, 1.6),
+          (8.4, -6.0, 2.1), (9.2, -2.2, 1.8), (8.1, 2.3, 2.4), (8.8, 6.3, 1.5))
+
+
+def strip(p0, p1, y0, y1, w=0.05):
+    """沿 XZ 平面上 p0→p1 的细长条（发光描边）。"""
+    dx, dz = p1[0] - p0[0], p1[1] - p0[1]
+    ang = math.degrees(math.atan2(-dz, dx))
+    return bx(math.hypot(dx, dz), y1 - y0, w,
+              at=((p0[0] + p1[0]) / 2, (y0 + y1) / 2, (p0[1] + p1[1]) / 2), rot=(0, ang, 0))
+
+
+def outline_strips(outline, y0, y1, w=0.05):
+    """闭合轮廓每一段一条描边。"""
+    n = len(outline)
+    return [strip(outline[i], outline[(i + 1) % n], y0, y1, w) for i in range(n)]
 
 
 def build_arena():
@@ -752,17 +775,29 @@ def build_arena():
     slot = Part("slot", "slot")
     track = Part("track", "track")
     track_glow = Part("track_glow", "track_glow")
+    track_rail = Part("track_rail", "track_rail")
+    board_trim = Part("board_trim", "board_trim")
     gate = Part("gate", "gate")
     gate_tube = Part("gate_tube", "gate_tube")
     curtain = Part("curtain", "curtain")
     lamp = Part("lamp", "lamp")
     lamp_glow = Part("lamp_glow", "lamp_glow")
-    decor = Part("decor_outer", "decor_outer")
-    decor_glow = Part("decor_glow", "decor_glow")
+    base_trim = Part("base_trim", "base_trim")
+    env_floor = Part("env_floor", "env_floor")
+    env_pylon = Part("env_pylon", "env_pylon")
+    env_crystal_a = Part("env_crystal_a", "env_crystal_a")
+    env_crystal_b = Part("env_crystal_b", "env_crystal_b")
 
-    # 世界层：两层八边形台阶，只显示一份，中心在世界原点
+    # 世界层：大地面 + 两层八边形台阶，只显示一份，中心在世界原点
+    env_floor.add(plate(oct_outline(24.0, 22.0, 6.0, 6.0), FLOOR_Y - 0.14, FLOOR_Y))
     ground.add(plate(oct_outline(6.8, 9.4, 1.6, 2.2), -0.56, -0.06))
     ground_step.add(plate(oct_outline(5.4, 8.4, 1.3, 1.8), -0.12, -0.02))
+
+    # 两层台阶顶面的发光描边
+    for e in outline_strips(oct_outline(5.3, 8.3, 1.3, 1.8), -0.02, 0.0, 0.05):
+        base_trim.add(e)
+    for e in outline_strips(oct_outline(6.7, 9.3, 1.6, 2.2), -0.06, -0.04, 0.05):
+        base_trim.add(e)
 
     # 盘面：厚 0.3，顶面 y = 0.06，十五个凹槽切到 y = 0
     board.add(bevel_box(5.8, 0.36, 3.8, 0.04, at=(0.0, -0.12, 0.0)))
@@ -783,17 +818,27 @@ def build_arena():
     for sx in (-1, 1):
         board_edge.add(bx(0.05, 0.02, 3.64, at=(2.83 * sx, 0.07, 0.0)))
 
-    # 环形路径：中心线 7 x 5，路宽 0.84，顶面 y = 0
+    # 环形路径：中心线 7 x 5，路宽 0.84，顶面 y = 0；两侧金属护栏，外沿一圈侧色描边
     track.add(ring([(-3.92, -2.92), (3.92, -2.92), (3.92, 2.92), (-3.92, 2.92)],
                    [(-3.08, -2.08), (3.08, -2.08), (3.08, 2.08), (-3.08, 2.08)],
                    -0.10, 0.0))
     track_glow.add(ring([(-3.54, -2.54), (3.54, -2.54), (3.54, 2.54), (-3.54, 2.54)],
                         [(-3.46, -2.46), (3.46, -2.46), (3.46, 2.46), (-3.46, 2.46)],
                         0.0, 0.03))
+    track_rail.add(ring([(-3.92, -2.92), (3.92, -2.92), (3.92, 2.92), (-3.92, 2.92)],
+                        [(-3.84, -2.84), (3.84, -2.84), (3.84, 2.84), (-3.84, 2.84)],
+                        0.0, 0.05))
+    track_rail.add(ring([(-3.16, -2.16), (3.16, -2.16), (3.16, 2.16), (-3.16, 2.16)],
+                        [(-3.08, -2.08), (3.08, -2.08), (3.08, 2.08), (-3.08, 2.08)],
+                        0.0, 0.05))
+    board_trim.add(ring([(-4.0, -3.0), (4.0, -3.0), (4.0, 3.0), (-4.0, 3.0)],
+                        [(-3.95, -2.95), (3.95, -2.95), (3.95, 2.95), (-3.95, 2.95)],
+                        -0.02, 0.012))
 
-    # 门：倒角方柱门框 + 内侧灯管 + 幕面
+    # 门：倒角方柱门框（带柱础）+ 内侧灯管 + 幕面
     for z in (1.9, 3.1):
         gate.add(bevel_box(0.30, 1.90, 0.28, 0.04, at=(-1.5, 0.95, z)))
+        gate.add(bevel_box(0.46, 0.14, 0.44, 0.03, at=(-1.5, 0.07, z)))
     gate.add(bevel_box(0.34, 0.35, 1.48, 0.04, at=(-1.5, 1.875, 2.5)))
     for z in (2.06, 2.94):
         gate_tube.add(bx(0.08, 1.60, 0.05, at=(-1.5, 0.85, z)))
@@ -806,43 +851,35 @@ def build_arena():
     gate_tube.add(bx(0.14, 0.03, 1.30, at=(-1.5, 2.065, 2.5)))
     curtain.add(bx(0.04, 1.65, 1.10, at=(-1.5, 0.85, 2.5)))
 
-    # 四角灯柱
+    # 四角灯柱：柱础 + 六棱柱 + 悬浮晶体
     for sx in (-1, 1):
         for sz in (-1, 1):
-            lamp.add(cone(0.13, 0.50, segs=5, at=(4.25 * sx, 0.25, 3.25 * sz), r1=0.10))
-            lamp_glow.add(octa(0.11, h=0.22, at=(4.25 * sx, 0.60, 3.25 * sz)))
+            x, z = 4.25 * sx, 3.25 * sz
+            lamp.add(cyl(0.21, 0.08, segs=6, at=(x, 0.04, z)))
+            lamp.add(cone(0.13, 0.86, segs=6, at=(x, 0.51, z), r1=0.09))
+            lamp.add(cyl(0.16, 0.06, segs=6, at=(x, 0.97, z)))
+            lamp_glow.add(torus_ring(0.2, 0.025, segs=6, at=(x, 1.03, z)))
+            lamp_glow.add(gem(0.16, 0.42, at=(x, 1.38, z)))
 
-    # 外圈剪影：近相机侧矮、远侧高、两侧中等
-    for x, z, kind, h in ((-3.0, -8.75, "stele", 1.75),
-                          (0.0, -8.95, "cabinet", 1.55),
-                          (3.1, -8.70, "stele", 1.45),
-                          (-3.2, 8.80, "block", 0.55),
-                          (0.2, 8.95, "block", 0.42),
-                          (3.3, 8.75, "block", 0.58),
-                          (-6.05, -2.2, "pipe", 1.30),
-                          (-6.15, 2.4, "stele", 1.05),
-                          (6.05, -2.4, "stele", 1.15),
-                          (6.15, 2.2, "pipe", 1.40)):
-        base = -0.06
-        if kind == "stele":
-            bh = h - 0.20
-            decor.add(bx(0.52, bh, 0.34, at=(x, base + bh / 2, z)))
-            decor.add(bx(0.34, 0.20, 0.26, at=(x, base + bh + 0.10, z)))
-            decor_glow.add(bx(0.36, 0.03, 0.05, at=(x, base + h + 0.015, z)))
-        elif kind == "cabinet":
-            decor.add(bx(0.66, h, 0.52, at=(x, base + h / 2, z)))
-            decor.add(bx(0.50, 0.16, 0.08, at=(x, base + h * 0.62, z + 0.24)))
-            decor_glow.add(bx(0.46, 0.04, 0.05, at=(x, base + h + 0.02, z)))
-        elif kind == "block":
-            decor.add(bx(0.90, h, 0.60, at=(x, base + h / 2, z)))
-            decor_glow.add(bx(0.80, 0.03, 0.05, at=(x, base + h + 0.015, z)))
-        else:
-            decor.add(cyl(0.16, h, segs=6, at=(x, base + h / 2, z)))
-            decor.add(bx(0.50, 0.12, 0.50, at=(x, base + 0.06, z)))
-            decor_glow.add(bx(0.34, 0.04, 0.05, at=(x, base + h + 0.02, z)))
+    # 场边能量塔与晶簇：立在世界地面上，近侧青、远侧品红；线缆从塔基通向台阶
+    for x, z, h in PYLONS:
+        top = FLOOR_Y + 0.14 + h
+        crystal = env_crystal_b if z < 0 else env_crystal_a
+        env_pylon.add(cyl(0.46, 0.14, segs=6, at=(x, FLOOR_Y + 0.07, z)))
+        env_pylon.add(cone(0.31, h, segs=6, at=(x, FLOOR_Y + 0.14 + h / 2, z), r1=0.20))
+        env_pylon.add(cyl(0.31, 0.08, segs=6, at=(x, top + 0.04, z)))
+        base_trim.add(torus_ring(0.39, 0.05, segs=6, at=(x, FLOOR_Y + 0.14 + h * 0.35, z)))
+        base_trim.add(torus_ring(0.33, 0.045, segs=6, at=(x, top + 0.1, z)))
+        crystal.add(gem(0.26, 0.64, at=(x, top + 0.6, z)))
+        for ox, oz, r, hh, tilt in ((0.55, 0.25, 0.16, 0.42, 12), (-0.42, 0.5, 0.12, 0.3, -18), (0.1, -0.6, 0.14, 0.36, 8)):
+            crystal.add(gem(r, hh, at=(x + ox, FLOOR_Y + hh * 0.42, z + oz), rot=(tilt, 0, 0)))
+        sgn = 1 if x > 0 else -1
+        env_pylon.add(tube([(x - sgn * 0.3, FLOOR_Y + 0.08, z), (x - sgn * 0.9, FLOOR_Y + 0.05, z + 0.35),
+                            (x - sgn * 1.45, FLOOR_Y + 0.08, z + 0.1)], 0.05))
 
-    return [ground, ground_step, board, board_edge, slot, track, track_glow,
-            gate, gate_tube, curtain, lamp, lamp_glow, decor, decor_glow]
+    return [env_floor, ground, ground_step, base_trim, env_pylon, env_crystal_a, env_crystal_b,
+            board, board_edge, slot, track, track_glow, track_rail, board_trim,
+            gate, gate_tube, curtain, lamp, lamp_glow]
 
 
 # --------------------------------------------------------------------------- #
