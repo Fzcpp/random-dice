@@ -4,16 +4,24 @@ export type Rarity = 'common' | 'rare' | 'unique' | 'legendary';
 
 export type DiceId =
   | 'fire' | 'electric' | 'wind' | 'poison' | 'ice' | 'iron' | 'broken' | 'gamble' | 'lock'
-  | 'mine' | 'light' | 'thorn' | 'sacrifice' | 'crack'
+  | 'mine' | 'light' | 'thorn' | 'sacrifice' | 'crack' | 'critical' | 'energy' | 'arrow' | 'slingshot' | 'randomgrowth'
+  | 'sword' | 'smite'
   | 'mimic' | 'infect' | 'absorb' | 'mightywind' | 'gear'
-  | 'growth' | 'joker' | 'summoner' | 'assassin' | 'blizzard' | 'hell';
+  | 'death' | 'modifiedelectric' | 'crackedgrowth' | 'snowball' | 'wave' | 'clone' | 'pinball' | 'laser'
+  | 'switch' | 'teleport' | 'speedgun' | 'exhaust'
+  | 'berserker' | 'solitude' | 'barrier' | 'bounty'
+  | 'flame' | 'rock' | 'healing'
+  | 'growth' | 'joker' | 'summoner' | 'assassin' | 'blizzard' | 'hell'
+  | 'silence' | 'royal' | 'combo' | 'time' | 'flow'
+  | 'nuclear' | 'landmine' | 'sand' | 'typhoon' | 'bubble'
+  | 'shield' | 'atomic' | 'rage' | 'medusa' | 'tsunami';
 
 export type BossId =
   | 'snake' | 'silence' | 'knight' | 'magician' | 'leon' | 'ix10' | 'basilisk' | 'slime' | 'gravitor' | 'nimbus';
 
 export type EnemyKind = 'common' | 'speed' | 'big' | 'boss' | 'ghost';
 
-export type TargetMode = 'front' | 'strong' | 'random' | 'none';
+export type TargetMode = 'front' | 'strong' | 'weak' | 'random' | 'none';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 

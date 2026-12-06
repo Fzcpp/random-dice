@@ -3,6 +3,7 @@ import { audio } from '../audio';
 import { MAX_CLASS } from '../core/classData';
 import { DICE, DICE_ORDER, RARITY_COLOR, RARITY_NAME, ROLE_NAME, stat } from '../core/diceData';
 import { AI_PROFILES, BOSSES, BOSS_ORDER, DIFFICULTY_NAME, PRESET_DECKS } from '../core/enemyData';
+import { traitOf } from '../core/traitData';
 import type { DiceId, Difficulty } from '../core/types';
 import { ACHIEVEMENTS, CHEST_WINS, DECK_SIZE, Reward, SaveStore } from '../save';
 import { clear, fmt, fmtTime, h } from './dom';
@@ -378,6 +379,18 @@ export class Screens {
     head.append(glyphImg(id, def.color, 'glyph big'), title);
     box.append(head, h('p', 'ins-desc', def.desc));
 
+    const trait = traitOf(id);
+    if (trait) {
+      const now = save.classOf(id);
+      const on = now >= trait.unlockClass;
+      const row = h('p', 'trait' + (on ? ' on' : ''));
+      row.append(
+        h('b', '', '特性「' + trait.name + '」'),
+        document.createTextNode('（' + trait.unlockClass + ' 阶解锁' + (on ? '，已生效' : '，当前 ' + now + ' 阶') + '）' + trait.desc),
+      );
+      box.append(row);
+    }
+
     if (!save.isUnlocked(id)) {
       const cost = save.unlockCost(id);
       box.append(h('p', 'hint', '未解锁：需要 ' + cost + ' 枚「' + def.name + '」碎片（现有 ' + save.cardsOf(id) + '）。碎片来自对局结算与宝箱。'));
@@ -546,11 +559,12 @@ export class Screens {
     };
     sec('目标', '守住三颗心。对手和你使用同一套规则，谁先丢完三颗心谁就输。');
     sec('召唤', '点击「召唤」或按空格，消耗 SP 在随机空格放一枚 1 点骰子。费用从 10 SP 开始，每次召唤 +10；开局 100 SP 正好召唤 4 枚。');
-    sec('合成', '把一枚骰子拖到另一枚同类型、同点数的骰子上（或依次点选两枚），得到点数 +1 的随机卡组骰子，最高 7 点。小丑、模仿、召唤师、牺牲、刺客各有特殊效果。');
+    sec('合成', '把一枚骰子拖到另一枚同类型、同点数的骰子上（或依次点选两枚），得到点数 +1 的随机卡组骰子，最高 7 点。小丑、模仿、召唤师、牺牲、刺客各有特殊效果；核弹会轰炸最前面的敌人，泡泡会给己方骰子罩上抵消负面技能的泡泡。');
     sec('强化', '点击底部的骰子按钮或按 1–5，消耗 100 / 200 / 400 / 700 SP，让该类型的所有骰子一起变强，最高 5 级。');
     sec('敌人与首领', '敌人沿环形路径绕棋盘一周回到出生门，漏过会扣心（大型怪和首领扣 2 心）。每波小怪阶段结束后首领入场并施放技能。');
     sec('传送', '你击杀的每只小怪都会出现在对手的路径上；对手击杀的小怪也会传送到你这里。');
     sec('波次', '第 7 波起是死亡波：敌人更快更硬；第 10 波起首领狂暴；第 20 波之后进入终局，双方每 30 秒各失去 1 心。');
+    sec('传说骰子', '护盾在最前面的怪物前方立起光幕，挡住后面的怪物；原子绕骰子旋转，碰到怪物按其当前生命造成伤害；狂怒暴击时叠层，层数越高伤害越高，击杀后清零；美杜莎在召唤与合成时石化全场怪物；海啸从路径终点卷向入口，撞退并伤害怪物。');
     sec('养成', '对局结算获得金币与碎片，在图鉴里解锁和升级骰子；每 3 场胜利开一个宝箱。');
     panel.append(body, this.button('返回', 'ghost', () => this.show('menu')));
     el.append(panel);

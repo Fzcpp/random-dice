@@ -20,6 +20,7 @@ export const MODEL_NAMES = [
   'boss_slime',
   'boss_gravitor',
   'boss_nimbus',
+  'boulder',
 ] as const;
 
 export type ModelName = (typeof MODEL_NAMES)[number];
@@ -73,6 +74,8 @@ function fallback(name: string): THREE.Group {
     g.add(mesh('gate', new THREE.BoxGeometry(0.34, 0.35, 1.48).translate(-1.5, 1.875, 2.5), std(0x52545f)));
   } else if (name === 'dice') {
     g.add(mesh('dice', new THREE.BoxGeometry(0.78, 0.72, 0.78).translate(0, 0.36, 0), std(0xf2e9d8)));
+  } else if (name === 'boulder') {
+    g.add(mesh('rock', new THREE.IcosahedronGeometry(0.42, 1), std(0x9a8873)));
   } else if (name.startsWith('boss_')) {
     g.add(mesh('body', new THREE.ConeGeometry(0.5, 1.2, 6).translate(0, 0.6, 0), std(0xffffff)));
   } else if (name === 'enemy_big') {

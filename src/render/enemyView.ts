@@ -20,6 +20,8 @@ const C_TEAL = new THREE.Color(0x7be0a0);
 const C_VIOLET = new THREE.Color(0xc77dff);
 const C_GOLD = new THREE.Color(0xffd166);
 const C_RED = new THREE.Color(0xff3b4d);
+/** 石化：灰绿石色 */
+const C_STONE = new THREE.Color(0x8f9c92);
 
 interface MatRef {
   mat: THREE.MeshStandardMaterial;
@@ -27,7 +29,7 @@ interface MatRef {
   emissive: THREE.Color;
 }
 
-type StatusKey = 'frost' | 'poison' | 'crack' | 'lock' | 'infect' | 'absorb' | 'shield' | 'cloud';
+type StatusKey = 'frost' | 'poison' | 'crack' | 'lock' | 'infect' | 'absorb' | 'shield' | 'cloud' | 'stone';
 
 const STATUS_COLOR: Record<StatusKey, number> = {
   frost: 0x9ccfff,
@@ -38,6 +40,7 @@ const STATUS_COLOR: Record<StatusKey, number> = {
   absorb: 0xc77dff,
   shield: 0xffd166,
   cloud: 0xdfe6f5,
+  stone: 0x9fb3a6,
 };
 
 let dotTex: THREE.CanvasTexture | null = null;
@@ -79,6 +82,7 @@ const STATUS_MATS: Record<StatusKey, THREE.SpriteMaterial> = {
   absorb: spriteMat(STATUS_COLOR.absorb, dotTexture()),
   shield: spriteMat(STATUS_COLOR.shield, dotTexture()),
   cloud: spriteMat(STATUS_COLOR.cloud, dotTexture()),
+  stone: spriteMat(STATUS_COLOR.stone, dotTexture()),
 };
 const STATUS_KEYS = Object.keys(STATUS_MATS) as StatusKey[];
 
@@ -203,6 +207,9 @@ export class EnemyView {
     this.flash = 0;
     this.walk = Math.random() * TAU;
     this.root.visible = true;
+    this.root.rotation.set(0, 0, 0);
+    this.model.position.set(0, 0, 0);
+    this.barGroup.visible = true;
     let sc = this.baseScale;
     if (e.mini) sc *= 0.62;
     if (e.berserk) sc *= 1.12;
@@ -214,6 +221,11 @@ export class EnemyView {
       this.nameMat.needsUpdate = true;
       this.nameSprite.visible = true;
     }
+  }
+
+  /** 本垒打：被击飞时收起血条与状态点 */
+  launch(): void {
+    this.barGroup.visible = false;
   }
 
   /** 受击闪白 */
@@ -228,7 +240,7 @@ export class EnemyView {
 
     if (this.spawnT < 1) this.spawnT = Math.min(1, this.spawnT + dt / 0.3);
     const sp = this.spawnT;
-    const moving = e.locked > 0 ? 0 : 1;
+    const moving = e.locked > 0 || e.frozen > 0 ? 0 : 1;
     this.walk += dt * (this.kind === 'speed' ? 14 : 9) * moving;
     const bob = Math.abs(Math.sin(this.walk)) * 0.05 * moving;
     this.model.position.y = bob + (1 - sp) * (1 - sp) * 1.1;
@@ -239,7 +251,13 @@ export class EnemyView {
 
     let tint: THREE.Color | null = null;
     let amt = 0;
-    if (e.shieldT > 0) {
+    if (e.stone > 0) {
+      tint = C_STONE;
+      amt = 0.72;
+    } else if (e.frozen > 0) {
+      tint = C_ICE;
+      amt = 0.62;
+    } else if (e.shieldT > 0) {
       tint = C_GOLD;
       amt = 0.4;
     } else if (e.locked > 0) {
@@ -286,7 +304,8 @@ export class EnemyView {
         n += 1;
       }
     };
-    on('frost', e.frost > 0 || e.bliz > 0);
+    on('frost', e.frost > 0 || e.bliz > 0 || e.snow > 0 || (e.frozen > 0 && e.stone <= 0));
+    on('stone', e.stone > 0);
     on('poison', e.poisonT > 0);
     on('crack', e.crack > 0);
     on('lock', e.locked > 0);

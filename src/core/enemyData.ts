@@ -91,7 +91,7 @@ export interface PresetDeck {
 export const PRESET_DECKS: PresetDeck[] = [
   { id: 'rookie-iron', name: '新手铁壁', desc: '只用普通骰子：铁壁主攻，寒冰减速，火焰与毒液补范围。', dice: ['iron', 'ice', 'fire', 'poison', 'electric'] },
   { id: 'rookie-wind', name: '新手疾风', desc: '只用普通骰子：疾风与破碎高频输出，电力连锁清群，锁定身拖住敌人。', dice: ['wind', 'broken', 'gamble', 'lock', 'electric'] },
-  { id: 'iron-ice', name: '稳健铁冰', desc: '铁壁与暴风雪控场，电力清群，成长养出高点数主力。', dice: ['iron', 'ice', 'electric', 'growth', 'blizzard'] },
+  { id: 'iron-ice', name: '稳健铁冰', desc: '铁壁主攻，寒冰减速，电力清群，成长养出高点数主力，锁定身拖住首领。', dice: ['iron', 'ice', 'electric', 'growth', 'lock'] },
   { id: 'summon-board', name: '召唤铺场', desc: '召唤师与小丑不断补位，成长养点数，火焰清场，铁壁主攻。', dice: ['iron', 'fire', 'summoner', 'growth', 'joker'] },
   { id: 'poison-fire', name: '毒火压制', desc: '毒液、火焰、电力持续清场，地狱给相邻骰子即死。', dice: ['poison', 'fire', 'electric', 'ice', 'hell'] },
   { id: 'sacrifice-growth', name: '献祭成长', desc: '牺牲骰合成返还 SP，成长养点数，锁与火焰稳住战线。', dice: ['iron', 'fire', 'sacrifice', 'growth', 'lock'] },

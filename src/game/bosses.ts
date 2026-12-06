@@ -35,6 +35,8 @@ function roar(b: Battle, s: SideState, e: Enemy, slots: number[]): void {
   const n = Math.min(all.length, Math.floor(all.length / 2) + (e.berserk ? 1 : 0));
   b.rng.shuffle(all);
   for (let i = 0; i < n; i++) {
+    // 泡泡：抵消一次咆哮降点
+    if (b.bubbleBlock(s.index, all[i])) continue;
     b.reducePips(s.index, all[i], 1, 'roar');
     slots.push(all[i]);
   }
@@ -58,6 +60,8 @@ function cast(b: Battle, s: SideState, e: Enemy): void {
       const pool = diceSlots(s, (d) => d.silence <= 0);
       b.rng.shuffle(pool);
       for (let i = 0; i < Math.min(n, pool.length); i++) {
+        // 泡泡：抵消一次沉默
+        if (b.bubbleBlock(side, pool[i])) continue;
         (s.board[pool[i]] as Die).silence = SILENCE_DURATION;
         slots.push(pool[i]);
       }
@@ -65,7 +69,8 @@ function cast(b: Battle, s: SideState, e: Enemy): void {
     }
     case 'knight': {
       for (let i = 0; i < SLOTS; i++) {
-        if (!s.board[i]) continue;
+        // 泡泡：抵消一次变形
+        if (!s.board[i] || b.bubbleBlock(side, i)) continue;
         b.transformDie(side, i, b.rng.pick(s.deck), 'knight');
         slots.push(i);
       }
@@ -76,11 +81,14 @@ function cast(b: Battle, s: SideState, e: Enemy): void {
         const pool = diceSlots(s, () => true);
         if (pool.length) {
           const slot = b.rng.pick(pool);
-          const d = s.board[slot] as Die;
-          b.meteors.push({ side, slot, dieId: d.id, t: METEOR_DELAY });
-          if (e.berserk) e.shieldT = METEOR_DELAY;
-          slots.push(slot);
-          b.emit({ t: 'meteor', side, slot, delay: METEOR_DELAY });
+          // 泡泡：抵消一次陨石
+          if (!b.bubbleBlock(side, slot)) {
+            const d = s.board[slot] as Die;
+            b.meteors.push({ side, slot, dieId: d.id, t: METEOR_DELAY });
+            if (e.berserk) e.shieldT = METEOR_DELAY;
+            slots.push(slot);
+            b.emit({ t: 'meteor', side, slot, delay: METEOR_DELAY });
+          }
         }
       } else {
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * (e.berserk ? 0.3 : 0.2));
@@ -100,6 +108,8 @@ function cast(b: Battle, s: SideState, e: Enemy): void {
       const pool = diceSlots(s, (d) => !d.hacked);
       b.rng.shuffle(pool);
       for (let i = 0; i < Math.min(n, pool.length); i++) {
+        // 泡泡：抵消一次篡改
+        if (b.bubbleBlock(side, pool[i])) continue;
         (s.board[pool[i]] as Die).hacked = true;
         slots.push(pool[i]);
       }
@@ -128,8 +138,11 @@ function cast(b: Battle, s: SideState, e: Enemy): void {
       const pool = diceSlots(s, (d) => d.gravity <= 0);
       if (pool.length) {
         const slot = b.rng.pick(pool);
-        (s.board[slot] as Die).gravity = GRAVITY_DELAY;
-        slots.push(slot);
+        // 泡泡：抵消一次引力
+        if (!b.bubbleBlock(side, slot)) {
+          (s.board[slot] as Die).gravity = GRAVITY_DELAY;
+          slots.push(slot);
+        }
       }
       break;
     }
@@ -150,6 +163,8 @@ export function updateBosses(b: Battle, s: SideState, dt: number): void {
     e.castT -= dt;
     if (e.castT > 0) continue;
     e.castT += BOSSES[e.boss].cooldown * b.bossCooldown(s.index, e);
+    // 屏障：挡下时技能不施放，Boss 下次冷却结束后再试
+    if (b.tryBarrier(s.index, e.boss)) continue;
     cast(b, s, e);
   }
 }
@@ -179,10 +194,12 @@ export function onBossDeath(b: Battle, e: Enemy, _by: Side): void {
   }
   if (!e.berserk) return;
   if (e.boss === 'knight' || e.boss === 'gravitor' || e.boss === 'nimbus') {
-    cast(b, s, e);
+    if (!b.tryBarrier(e.side, e.boss)) cast(b, s, e);
   } else if (e.boss === 'leon') {
-    const slots: number[] = [];
-    roar(b, s, e, slots);
-    b.emit({ t: 'bossSkill', side: e.side, boss: 'leon', skill: 'roar', slots });
+    if (!b.tryBarrier(e.side, 'leon')) {
+      const slots: number[] = [];
+      roar(b, s, e, slots);
+      b.emit({ t: 'bossSkill', side: e.side, boss: 'leon', skill: 'roar', slots });
+    }
   }
 }

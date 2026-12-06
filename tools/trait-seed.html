@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>random-dice · 特性测试存档</title>
+</head>
+<body>
+<p>正在写入测试存档并进入游戏……</p>
+<script>
+  // 用法：node tools/serve.mjs 8793 . 后打开
+  //   /tools/trait-seed.html?deck=joker,assassin,hell,fire,iron&cls=10&speed=2
+  //   /tools/trait-seed.html?deck=sword,smite,light,fire,iron&unlock=sword,smite,light
+  //   /tools/trait-seed.html?deck=death,mine,sacrifice,snowball,crackedgrowth&unlock=death,mine,sacrifice,snowball,crackedgrowth&classes=death:15
+  //   /tools/trait-seed.html?deck=silence,royal,combo,time,flow&unlock=silence,royal,combo,time,flow&classes=silence:15,royal:15,combo:15,time:15,flow:15
+  // 把存档里的 15 枚传说骰子解锁并调到指定阶级（默认 10），额外解锁 unlock 指定的骰子（地雷等没有特性的传说骰也走 unlock），换成给定卡组，然后进入游戏。
+  // 只改本机这个源的 localStorage，用来在浏览器里实测特性；线上玩家的存档不受影响。
+  const q = new URLSearchParams(location.search);
+  const LEGEND = ['growth', 'joker', 'summoner', 'assassin', 'blizzard', 'hell', 'nuclear', 'sand', 'typhoon', 'bubble', 'shield', 'atomic', 'rage', 'medusa', 'tsunami'];
+  const COMMON = ['fire', 'electric', 'wind', 'poison', 'ice', 'iron', 'broken', 'gamble', 'lock'];
+  const cls = Math.max(1, Math.min(15, Number(q.get('cls') || 10)));
+  const deck = (q.get('deck') || 'joker,assassin,hell,fire,iron').split(',').filter(Boolean);
+  const unlock = (q.get('unlock') || '').split(',').filter(Boolean);
+  const classes = {};
+  for (const id of LEGEND) classes[id] = cls;
+  // 额外指定某几枚骰子的阶级，例如 classes=death:15,snowball:15
+  for (const pair of (q.get('classes') || '').split(',').filter(Boolean)) {
+    const [id, value] = pair.split(':');
+    if (id) classes[id] = Math.max(1, Math.min(15, Number(value) || cls));
+  }
+  const save = {
+    version: 1,
+    gold: 9999,
+    classes,
+    unlocked: LEGEND.concat(COMMON, ['randomgrowth'], unlock),
+    deck,
+    settings: { speed: Number(q.get('speed')) === 1 ? 1 : 2 },
+  };
+  try {
+    localStorage.setItem('lowpoly.random-dice.save.v1', JSON.stringify(save));
+  } catch (err) {
+    document.body.append('写入存档失败：' + err);
+  }
+  location.replace('../site/game.html');
+</script>
+</body>
+</html>

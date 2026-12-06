@@ -1,10 +1,12 @@
 // 对局 HUD：顶栏、对手面板、骰子信息、底栏（SP / 召唤 / 强化）、提示，以及鼠标 / 触屏 / 键盘交互。
 import { audio } from '../audio';
-import { BERSERK_WAVE, DEATH_WAVE, HEARTS, MAX_PIPS, SUDDEN_DEATH_AFTER } from '../core/balance';
+import { BERSERK_WAVE, DEATH_WAVE, HEARTS, MAX_PIPS, NUKE_RADIUS, SUDDEN_DEATH_AFTER, TYPHOON_PHASE_DIV } from '../core/balance';
 import { DICE, RARITY_COLOR, RARITY_NAME, diceDps } from '../core/diceData';
 import { BOSSES, DIFFICULTY_NAME } from '../core/enemyData';
+import { BIG_ATOM_SPEED, traitOf } from '../core/traitData';
 import type { DiceId, Difficulty } from '../core/types';
 import type { Battle, BattleEvent, Die, Enemy } from '../game/Battle';
+import { slotPathReach } from '../game/path';
 import { BattleView } from '../render/battleView';
 import type { Insets } from '../render/stage';
 import { clear, fmt, fmtTime, h, pct, setClass, setText } from './dom';
@@ -15,6 +17,8 @@ export interface HudActions {
   summon(): void;
   power(index: number): void;
   merge(from: number, to: number): void;
+  /** 烈焰：把熄灭的烈焰拖到燃烧的烈焰上重燃 */
+  rekindle(from: number, to: number): void;
   pause(): void;
   surrender(): void;
   speed(): void;
@@ -30,7 +34,7 @@ interface PowerBtn {
 
 const SKILL_TEXT: Record<string, string> = {
   snake: '蛇召唤了小怪',
-  silence: '沉默：骰子无法出手与合成',
+  silence: '沉默：骰子无法出手与合成（骰子显示为噤声）',
   knight: '随机骑士：所有骰子变形',
   leon: '莱昂咆哮：骰子 −1 点',
   ix10: '篡改：骰子改为治疗敌人',
@@ -337,6 +341,16 @@ export class Hud {
     for (let i = 0; i < this.powerBtns.length; i++) {
       const id = me.deck[i];
       const btn = this.powerBtns[i];
+      if (id === 'landmine') {
+        // 地雷：强化按钮改为切换「安装 / 移动」模式（免费、即时）
+        setText(btn.lv, me.mineMove ? '移动模式' : '安装模式');
+        setText(btn.cost, '切换');
+        const off = b.winner !== null;
+        if (btn.root.disabled !== off) btn.root.disabled = off;
+        setClass(btn.root, 'maxed', false);
+        setClass(btn.root, 'moving', me.mineMove);
+        continue;
+      }
       const pc = b.powerCost(0, id);
       setText(btn.lv, 'Lv' + (me.levels[id] ?? 1));
       setText(btn.cost, pc === null ? '满级' : fmt(pc));
@@ -393,12 +407,19 @@ export class Hud {
         this.view.setMark(i, 'selected');
       } else if (b.canMerge(0, this.sel, i)) {
         this.view.setMark(i, dragging && this.hover === i ? 'hover' : 'valid');
+      } else if (b.canRekindle(0, this.sel, i)) {
+        this.view.setMark(i, dragging && this.hover === i ? 'hover' : 'rekindle');
       } else if (dragging && this.hover === i && board[i]) {
         this.view.setMark(i, 'invalid');
       } else {
         this.view.setMark(i, 'none');
       }
     }
+    // 剑刃：显示近战范围圈
+    const focus = this.hover >= 0 && board[this.hover] ? this.hover : this.sel;
+    const fd = focus >= 0 ? board[focus] : null;
+    if (fd && fd.type === 'sword') this.view.setRange(focus, b.statOf(0, 'sword', 'range'), DICE.sword.color);
+    else this.view.setRange(-1, 0, '');
   }
 
   private refreshInspector(b: Battle): void {
@@ -414,7 +435,8 @@ export class Hud {
       return;
     }
     const s = b.sides[0];
-    const key = [slot, d.id, d.type, d.pips, s.levels[d.type], d.silence > 0 ? 1 : 0, d.hacked ? 1 : 0, d.gravity > 0 ? 1 : 0, s.light[slot].toFixed(3), s.hell[slot].toFixed(4), s.gear[slot]].join(':');
+    const sh = d.type === 'shield' ? b.shields.find((x) => x.dieId === d.id) : undefined;
+    const key = [slot, d.id, d.type, d.pips, s.levels[d.type], d.silence > 0 ? 1 : 0, d.hacked ? 1 : 0, d.gravity > 0 ? 1 : 0, s.light[slot].toFixed(3), s.hell[slot].toFixed(4), s.gear[slot], d.bubbles, d.phase, d.phase > 0 ? Math.ceil(d.phaseT) : 0, s.mineMove ? 1 : 0, d.factoryT > 0 ? Math.ceil(d.factoryT) : 0, d.rage, d.type === 'shield' ? Math.ceil(d.cycle) : 0, sh ? Math.ceil(sh.t) : 0].join(':');
     if (key === this.inspectKey) return;
     this.inspectKey = key;
     const def = DICE[d.type];
@@ -445,12 +467,14 @@ export class Hud {
     const dps = diceDps(def, cls, lv, d.pips);
     if (dps > 0) {
       const li = h('li', 'sum');
-      li.append(h('span', '', '每秒伤害'), h('b', '', fmt(dps)));
+      li.append(h('span', '', d.type === 'sword' ? '每秒伤害（范围内）' : '每秒伤害'), h('b', '', fmt(dps)));
       ul.append(li);
     }
     if (s.light[slot] > 0) {
       const li = h('li', 'buff');
-      li.append(h('span', '', '光耀加成'), h('b', '', '攻速 +' + pct(s.light[slot], 1)));
+      // 重击的间隔固定，光耀改为加伤害
+      const toDmg = d.type === 'smite';
+      li.append(h('span', '', toDmg ? '光耀转伤害' : '光耀加成'), h('b', '', (toDmg ? '伤害 +' : '攻速 +') + pct(s.light[slot], 1)));
       ul.append(li);
     }
     if (s.hell[slot] > 0) {
@@ -463,13 +487,40 @@ export class Hud {
       li.append(h('span', '', '相连齿轮'), h('b', '', s.gear[slot] + ' 枚'));
       ul.append(li);
     }
+    if (d.type === 'hell' && s.deadly > 0) {
+      const li = h('li', 'buff');
+      li.append(h('span', '', '致命地带'), h('b', '', '即死 ' + pct(s.deadly, 2)));
+      ul.append(li);
+    }
     this.inspector.append(ul);
 
     const states: string[] = [];
-    if (d.silence > 0) states.push('沉默 ' + d.silence.toFixed(1) + ' 秒');
+    const trait = traitOf(d.type);
+    if (trait && b.traitOn(0, d.type)) states.push('特性「' + trait.name + '」');
+    if (d.silence > 0) states.push('噤声 ' + d.silence.toFixed(1) + ' 秒');
     if (d.hacked) states.push('被篡改：攻击改为治疗');
     if (d.gravity > 0) states.push('引力标记 ' + d.gravity.toFixed(1) + ' 秒');
+    if (d.copyT > 0) states.push('形状记忆 ' + d.copyT.toFixed(1) + ' 秒后变回小丑');
+    if (d.copyLock > 0) states.push('复制冷却 ' + d.copyLock.toFixed(1) + ' 秒');
+    if (d.bubbles > 0) states.push('泡泡 ×' + d.bubbles + '（暴击 +' + pct(b.statOf(0, 'bubble', 'bubbleCrit') * d.bubbles, 1) + '，可抵消 ' + d.bubbles + ' 次负面技能）');
+    if (d.type === 'typhoon' && d.phase > 0) states.push((d.phase >= 2 ? '二阶段：必定暴击' : '一阶段：攻速 ×' + TYPHOON_PHASE_DIV) + '，剩 ' + Math.ceil(d.phaseT) + ' 秒');
+    if (d.type === 'landmine') {
+      states.push(s.mineMove ? '移动模式：工厂向入口移动，碰到怪物即爆炸' : '安装模式：工厂每 ' + b.statOf(0, 'landmine', 'layCd').toFixed(0) + ' 秒埋一颗地雷');
+      if (!s.mineMove && d.factoryT > 0) states.push('工厂安装中，剩 ' + Math.ceil(d.factoryT) + ' 秒');
+    }
+    if (d.type === 'sand' && trait && b.traitOn(0, 'sand')) states.push('沙云骰：不铺流沙，改为在对手最前面的怪物附近放沙云');
+    if (d.type === 'rage' && d.rage > 0) states.push('狂怒 ' + d.rage + ' 层（伤害 +' + pct(b.statOf(0, 'rage', 'rageDmg') * d.rage, 1) + '）');
+    if (d.type === 'shield') {
+      if (sh) states.push('护盾已立起，剩 ' + Math.ceil(sh.t) + ' 秒');
+      else states.push('冷却中，' + Math.max(1, Math.ceil(d.cycle)) + ' 秒后立起');
+    }
+    if (d.type === 'atomic') {
+      const big = b.traitOn(0, 'atomic');
+      const period = b.statOf(0, 'atomic', 'orbit') / (big ? BIG_ATOM_SPEED : 1);
+      states.push('原子 ×' + d.pips + '，每 ' + period.toFixed(1) + ' 秒一圈' + (big ? '（大原子：半径 +35%、转速 −20%）' : ''));
+    }
     if (d.pips >= MAX_PIPS) states.push('已满 7 点');
+    if (d.type === 'sword' && slotPathReach(slot) > b.statOf(0, 'sword', 'range')) states.push('位置太靠里：打不到路径');
     if (states.length) this.inspector.append(h('div', 'ins-state', states.join('　')));
   }
 
@@ -530,9 +581,22 @@ export class Hud {
         const text = SKILL_TEXT[e.boss];
         if (!text) break;
         if (e.side === 0) this.toast(text, 'warn');
-        else this.log('对手的' + (e.boss === 'assassin' ? '刺客' : BOSSES[e.boss].name) + '：' + text);
+        else this.log('对手的' + BOSSES[e.boss].name + '：' + text);
         break;
       }
+      case 'assassinate': {
+        const at = '（' + (Math.floor(e.slot / 5) + 1) + ' 行 ' + ((e.slot % 5) + 1) + ' 列）';
+        if (e.side === 0) this.toast('对手的刺客暗杀' + at + '，' + e.delay.toFixed(1) + ' 秒后命中', 'warn');
+        else this.log('刺客暗杀对手' + at);
+        break;
+      }
+      case 'assassinHit':
+        if (e.side === 0) this.log('暗杀命中了我方骰子');
+        break;
+      case 'assassinMiss':
+        if (e.side === 0) this.toast('对手的暗杀落空', 'good');
+        else this.log('暗杀落空');
+        break;
       case 'meteor':
         if (e.side === 0) this.toast('陨石锁定！' + e.delay + ' 秒后落下', 'warn');
         break;
@@ -541,9 +605,62 @@ export class Hud {
         if (e.why === 'meteor') this.toast('陨石摧毁了一枚骰子', 'danger');
         else if (e.why === 'roar') this.toast('咆哮摧毁了 1 点骰', 'danger');
         else if (e.why === 'assassin') this.toast('对手的刺客摧毁了我方骰子', 'danger');
+        else if (e.why === 'ritual') this.toast('召唤仪式：召唤师耗尽消散', 'warn');
         break;
       case 'transform':
-        if (e.side === 0 && e.why === 'knight') this.toast('随机骑士：所有骰子变形', 'warn');
+        if (e.side !== 0) break;
+        if (e.why === 'knight') this.toast('随机骑士：所有骰子变形', 'warn');
+        else if (e.why === 'shape') this.toast('形状记忆：变回小丑', 'warn');
+        break;
+      case 'exhaust':
+        if (e.side === 0) this.toast('对手的耗尽：我方 ' + e.slots.length + ' 枚骰子攻速大减', 'warn');
+        else this.log('耗尽命中对手 ' + e.slots.length + ' 枚骰子');
+        break;
+      case 'berserk':
+        if (e.side === 0) this.toast('狂战士爆发 ' + e.dur.toFixed(1) + ' 秒', 'good');
+        else this.log('对手的狂战士爆发');
+        break;
+      case 'barrier':
+        if (e.side === 0) this.toast('屏障挡下了首领技能', 'good');
+        else this.log('对手的屏障挡下了对手首领的技能');
+        break;
+      case 'bounty':
+        if (e.side === 0) this.log('赏金标记了对手 ' + e.slots.length + ' 枚骰子');
+        else this.toast('对手的赏金标记了我方 ' + e.slots.length + ' 枚骰子', 'warn');
+        break;
+      case 'bountyCollect':
+        // e.side 是点数变化的那枚骰子所在的一侧，SP 归另一侧
+        if (e.side !== 0) this.gain(e.value);
+        break;
+      case 'extinguish':
+        if (e.side === 0) this.toast('烈焰熄灭了：把它拖到另一枚燃烧的烈焰上可以重燃', 'warn');
+        else this.log('对手的一枚烈焰熄灭了');
+        break;
+      case 'rekindle':
+        if (e.side === 0) this.log('重燃了一枚烈焰');
+        break;
+      case 'healField': {
+        // 治疗的是对手场上的怪物：对手更难清场，对合并的一方有利
+        const pct = Math.round(e.pct * 1000) / 10;
+        if (e.side === 0) this.toast('治疗：对手场上 ' + e.count + ' 只怪物回复 ' + pct + '% 生命', 'good');
+        else if (e.count > 0) this.toast('对手的治疗：我方场上 ' + e.count + ' 只怪物回复 ' + pct + '% 生命', 'warn');
+        break;
+      }
+      case 'silence':
+        // e.side 是被噤声的一方
+        if (e.side === 0) this.toast('对手的噤声：我方 ' + e.slots.length + ' 枚骰子停止行动 ' + e.dur.toFixed(1) + ' 秒', 'warn');
+        else this.log('噤声命中对手 ' + e.slots.length + ' 枚骰子');
+        break;
+      case 'royal':
+        if (e.side === 0) this.toast('对手的王室：我方 ' + e.slots.length + ' 枚骰子被改造', 'warn');
+        else this.log('王室改造了对手 ' + e.slots.length + ' 枚骰子');
+        break;
+      case 'combo':
+        if (e.side === 0) this.log('连击 ×' + e.count);
+        break;
+      case 'release':
+        if (e.to === 0) this.toast('对手放出 ' + e.count + ' 只被传送的敌人', 'warn');
+        else if (e.side === 0) this.log('传送的 ' + e.count + ' 只敌人送到了对手场地');
         break;
       case 'power':
         if (e.side === 0) this.toast('强化：' + DICE[e.die].name + ' Lv' + e.level, 'good');
@@ -555,8 +672,39 @@ export class Hud {
       case 'sp':
         if (e.side === 0 && (e.why === 'mine' || e.why === 'sacrifice' || e.why === 'absorb')) this.gain(e.amount);
         break;
+      case 'nuke':
+        // e.side 是投弹方：核弹炸的是自己场上的怪物
+        if (e.side === 0) this.log((e.mini ? '小型核弹' : '核弹') + '：清掉我方场上 ' + e.kills + ' 只怪物');
+        else this.log('对手的' + (e.mini ? '小型核弹' : '核弹') + '：清掉对手场上 ' + e.kills + ' 只怪物');
+        break;
+      case 'bubble':
+        if (e.side === 0) this.log(e.why === 'spread' ? '泡泡扩散：周围 ' + e.slots.length + ' 枚骰子各一层' : '泡泡：' + e.slots.length + ' 枚骰子各罩一层');
+        break;
+      case 'bubbleBlock':
+        if (e.side === 0) this.log('泡泡挡下了一次负面技能');
+        break;
+      case 'mine':
+        // e.side 是工厂所在的一侧，炸的也是这一侧场上的怪物
+        if (!e.factory || e.count <= 0) break;
+        if (e.side === 0) this.log('工厂爆炸：炸到我方场上 ' + e.count + ' 只怪物');
+        else this.log('对手的工厂爆炸：炸到对手场上 ' + e.count + ' 只怪物');
+        break;
+      case 'mineMode':
+        if (e.side === 0) this.toast('地雷：切换为「' + (e.move ? '移动' : '安装') + '」模式', 'good');
+        else this.log('对手的地雷切换为' + (e.move ? '移动' : '安装') + '模式');
+        break;
+      case 'medusa':
+        if (e.count <= 0) break;
+        if (e.side === 0) this.log('石化：我方场上 ' + e.count + ' 只怪物 ' + e.dur.toFixed(1) + ' 秒');
+        else this.log('对手的美杜莎：石化了对手场上 ' + e.count + ' 只怪物');
+        break;
+      case 'tsunami':
+        if (e.side === 0) this.log('海啸：从路径终点卷向入口');
+        else this.log('对手卷出一道海啸');
+        break;
       case 'toast':
-        this.toast(e.text, 'warn');
+        if (e.side === 0) this.toast(e.text, 'warn');
+        else this.log('对手：' + e.text);
         break;
       default:
         break;
@@ -588,8 +736,9 @@ export class Hud {
     const a = board[from];
     const c = board[to];
     if (!a || !c) return { text: '', ok: false };
+    if (b.canRekindle(0, from, to)) return { text: '重燃这枚烈焰（点数不变）', ok: true };
     if (!b.canMerge(0, from, to)) {
-      if (a.silence > 0 || c.silence > 0) return { text: '被沉默的骰子不能合成', ok: false };
+      if (a.silence > 0 || c.silence > 0) return { text: '被噤声的骰子不能合成', ok: false };
       if (a.pips >= MAX_PIPS) return { text: '7 点已是上限', ok: false };
       if (a.pips !== c.pips) return { text: '点数不同，不能合成', ok: false };
       return { text: '类型不同，不能合成', ok: false };
@@ -606,7 +755,18 @@ export class Hud {
     if (c.type === 'sacrifice') sac += c.pips;
     if (sac > 0) extra.push('牺牲返还 ' + b.statOf(0, 'sacrifice', 'sacSp') * sac + ' SP');
     if (a.type === 'summoner' || c.type === 'summoner') extra.push('额外召唤 1 枚');
-    if (a.type === 'assassin' || c.type === 'assassin') extra.push('对手骰子 −1 点');
+    if (a.type === 'assassin' || c.type === 'assassin') {
+      extra.push('暗杀：' + b.statOf(0, 'assassin', 'assassSpeed').toFixed(1) + ' 秒后对手骰子 −1 点');
+    }
+    if (a.type === 'nuclear' || c.type === 'nuclear') {
+      extra.push('核弹：炸最前面的敌人，半径 ' + ((NUKE_RADIUS * b.statOf(0, 'nuclear', 'nukeRange')) / 100).toFixed(1) + ' 格');
+    }
+    if (a.type === 'bubble' || c.type === 'bubble') {
+      extra.push(a.bubbles > 0 && c.bubbles > 0 ? '泡泡：随机 ' + pips + ' 枚 + 周围 4 格各一层' : '泡泡：随机 ' + pips + ' 枚各罩一层');
+    }
+    if ((a.type === 'sand' || c.type === 'sand') && b.traitOn(0, 'sand')) extra.push('沙云：在对手最前面的怪物附近放 ' + pips + ' 朵');
+    if (a.type === 'medusa' || c.type === 'medusa') extra.push('石化：全场怪物石化并按生命受伤，时间翻倍');
+    if (a.type === 'tsunami' || c.type === 'tsunami') extra.push('海啸：再卷出一道');
     if (extra.length) text += '（' + extra.join('，') + '）';
     return { text, ok: true };
   }
@@ -674,6 +834,7 @@ export class Hud {
       const v = this.view.dieAt(d.slot);
       if (v && v.id === d.id) this.view.release(v);
       if (slot >= 0 && slot !== d.slot && b.canMerge(0, d.slot, slot)) this.actions.merge(d.slot, slot);
+      else if (slot >= 0 && slot !== d.slot && b.canRekindle(0, d.slot, slot)) this.actions.rekindle(d.slot, slot);
       else if (slot >= 0 && slot !== d.slot && b.sides[0].board[slot]) audio.play('error', { volume: 0.6 });
       this.sel = -1;
       return;
@@ -683,6 +844,9 @@ export class Hud {
       this.sel = -1;
     } else if (this.sel >= 0 && b.canMerge(0, this.sel, d.slot)) {
       this.actions.merge(this.sel, d.slot);
+      this.sel = -1;
+    } else if (this.sel >= 0 && b.canRekindle(0, this.sel, d.slot)) {
+      this.actions.rekindle(this.sel, d.slot);
       this.sel = -1;
     } else {
       this.sel = d.slot;

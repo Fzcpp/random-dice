@@ -311,6 +311,26 @@ def build_dice():
 
 
 # --------------------------------------------------------------------------- #
+# 2b. boulder (the rock dice projectile)
+# --------------------------------------------------------------------------- #
+
+
+def build_boulder():
+    rock = Part("rock", "rock")
+    seam = Part("seam", "seam")
+    rock.add(sph(0.42, segs=8))
+    # 几块凸起：滚动时看得出转动
+    rock.add(sph(0.15, segs=5, at=(0.27, 0.17, 0.10)))
+    rock.add(sph(0.13, segs=5, at=(-0.25, -0.20, 0.14)))
+    rock.add(sph(0.14, segs=5, at=(0.04, 0.29, -0.25)))
+    rock.add(sph(0.12, segs=5, at=(-0.12, -0.30, -0.20)))
+    # 两道方向不同的石缝
+    seam.add(torus_ring(0.41, 0.045, segs=10, rot=(90, 0, 0)))
+    seam.add(torus_ring(0.41, 0.045, segs=10, rot=(35, 0, 0)))
+    return [rock, seam]
+
+
+# --------------------------------------------------------------------------- #
 # 3. small enemies
 # --------------------------------------------------------------------------- #
 
@@ -756,6 +776,10 @@ PALETTES = {
         "eye": M("eye", (0.13, 0.13, 0.19), 0.40),
         "glow": M("glow", (0.98, 0.90, 0.65), 0.30, emissive=(0.55, 0.42, 0.12)),
     },
+    "boulder": {
+        "rock": M("rock", (0.60, 0.53, 0.44), 0.86),
+        "seam": M("seam", (0.26, 0.22, 0.19), 0.92),
+    },
 }
 
 # --------------------------------------------------------------------------- #
@@ -779,6 +803,7 @@ BUILDERS = {
     "boss_slime": ("boss_slime", build_boss_slime),
     "boss_gravitor": ("boss_gravitor", build_boss_gravitor),
     "boss_nimbus": ("boss_nimbus", build_boss_nimbus),
+    "boulder": ("boulder", build_boulder),
 }
 
 

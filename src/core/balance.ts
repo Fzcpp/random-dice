@@ -62,6 +62,9 @@ export const TUNING = {
   spawnIntervalFirst: 0.9,
   spawnIntervalStep: 0.05,
   spawnIntervalMin: 0.45,
+  /** 改造电力的弹射递增：每弹一次乘以 modElecArcMul，再加上初始电力伤害的 modElecArcAdd 倍（本作取值，见 DESIGN.md A.5） */
+  modElecArcMul: 1.5,
+  modElecArcAdd: 0,
 };
 /** 小怪阶段中用于刷怪的时间占比，剩余时间留给清场 */
 export const SPAWN_WINDOW = 0.85;
@@ -75,8 +78,17 @@ export const BERSERK_CD = 0.75;
 
 // —— 状态上限（原作） ——
 export const MAX_FROST_STACKS = 3;
+/** 寒冰自身的减速上限（wiki.gg：Freeze 最高 50%） */
 export const MAX_SLOW = 0.5;
+/** 暴风雪的减速上限（wiki.gg：Blizzard 最高 90%）；与寒冰叠加时合计也不超过这个值 */
+export const MAX_BLIZZARD_SLOW = 0.9;
+/** 暗杀弹道的最短时间，防止极端参数下瞬发（本作取值，见 DESIGN.md A.5） */
+export const MIN_STRIKE_DELAY = 0.1;
 export const MAX_CRACK_STACKS = 3;
+/** 雪球叠层上限（wiki.gg：最多 4 层） */
+export const MAX_SNOW_STACKS = 4;
+/** 雪球爆炸的冻结时长（本作取值，见 DESIGN.md A.5） */
+export const SNOW_FREEZE = 1;
 export const FROST_DURATION = 3;
 export const BLIZZARD_DURATION = 5;
 export const POISON_DURATION = 4;
@@ -88,8 +100,69 @@ export const CLOUD_RADIUS = 1.0;
 export const TOXIN_DURATION = 3;
 export const TOXIN_RADIUS = 1.2;
 export const SPLASH_RADIUS = 1.2;
+/** 波浪：每增幅 1 次溅射范围 +0.25 格，上限 1.5 格；溅射伤害为主伤害的 50%（本作取值，见 DESIGN.md A.5） */
+export const WAVE_SPLASH_STEP = 0.25;
+export const WAVE_SPLASH_MAX = 1.5;
+export const WAVE_SPLASH_RATIO = 0.5;
+/** 弹珠：单次命中最多把目标打到最大生命的这个比例（wiki.gg：5%） */
+export const PINBALL_FLOOR = 0.05;
+/** 耗尽：攻速降低比例的上限（wiki.gg 15 阶正好 95%） */
+export const EXHAUST_MAX = 0.95;
+/** 狂战士：场上每只怪物 +50% 伤害，最多 +500%（wiki.gg） */
+export const BERSERKER_PER_MONSTER = 0.5;
+export const BERSERKER_MAX_BONUS = 5;
+/** 狂战士：场上怪物不少于这个数时进入爆发；冷却从爆发结束起算（wiki.gg） */
+export const BERSERKER_MIN_MONSTERS = 10;
+export const BERSERKER_COOLDOWN = 30;
+/** 赏金：每次出手翻倍的上限倍数；单枚骰子最多叠加的标记层数（5.8.0：3 层） */
+export const BOUNTY_MAX_MULT = 8;
+export const BOUNTY_MAX_STACKS = 3;
 export const TRAP_RADIUS = 0.6;
 export const DASH_DISTANCE = 3;
+/** 滚石：滚动速度（格/秒）与眩晕时长（秒）；原作未给数值，本作取值，见 DESIGN.md A.5 */
+export const ROCK_SPEED = 6;
+export const ROCK_STUN = 1;
+/** 时间：我方多枚时间骰的攻速降低合计上限（NamuWiki：降到 95% 后减速不再生效） */
+export const TIME_MAX_DOWN = 0.95;
+/** 急流：对手怪物移速提高的合计上限（NamuWiki：对战模式最多 +1000%，即 11 倍） */
+export const FLOW_MAX_UP = 10;
+
+// —— v1.5 传说骰子（核弹、地雷、沙沼、台风、泡泡）——
+/** 核弹：爆炸半径 100% 对应的格数（本作取值，见 DESIGN.md A.5）；核弹击杀的 SP 倍率 */
+export const NUKE_RADIUS = 4;
+export const NUKE_SP_MULT = 1.5;
+/** 地雷：工厂埋雷的偏移范围（格）、踩中半径、工厂爆炸半径、工厂移动速度（格/秒）、最低伤害 */
+export const MINE_SPREAD = 2;
+export const MINE_RADIUS = 0.5;
+export const FACTORY_RADIUS = 2;
+export const FACTORY_SPEED = 1.5;
+export const MINE_MIN_DMG = 800;
+/** 流沙：半径（格）与有流沙参与时的合计减速上限（没有流沙时仍是 90%） */
+export const SAND_RADIUS = 1.5;
+export const MAX_SAND_SLOW = 0.8;
+/** 台风：基本状态时长（秒）与一 / 二阶段相对基本状态的攻速倍数 */
+export const TYPHOON_BASIC = 6;
+export const TYPHOON_PHASE_DIV = 6;
+
+// —— v1.6 传说骰子（护盾、原子、狂怒、美杜莎、海啸）——
+/** 护盾：安装位置在己方最前面的怪物前方多少格、怪物停在护盾后方多少格、路径上没有怪物时的重试间隔（秒） */
+export const SHIELD_AHEAD = 0.6;
+export const SHIELD_STOP = 0.35;
+export const SHIELD_RETRY = 0.05;
+/** 护盾：电击波及范围（格）；电击的间隔与伤害见 traitData.ts */
+export const SHIELD_SHOCK_RANGE = 1.5;
+/** 原子：轨道半径与接触判定半径（格）；同一枚原子对同一只怪物每转一圈最多命中一次 */
+export const ATOM_RADIUS = 1.75;
+export const ATOM_HIT_RADIUS = 0.5;
+/** 狂怒：每点可叠的狂怒层数上限（wiki.gg 未写上限，本作取值，见 DESIGN.md A.5） */
+export const RAGE_MAX_PER_PIP = 10;
+/** 美杜莎：合成时石化时间的倍率 */
+export const MEDUSA_MERGE_MULT = 2;
+/** 海啸：击退距离（格）、基础速度（格/秒）、每点速度增量、同一道海啸对同一只怪物的最多击退次数 */
+export const TSUNAMI_PUSH = 2;
+export const TSUNAMI_SPEED = 4;
+export const TSUNAMI_SPEED_PER_PIP = 0.15;
+export const TSUNAMI_MAX_PUSH = 4;
 
 // —— 模拟 ——
 export const SIM_DT = 1 / 30;

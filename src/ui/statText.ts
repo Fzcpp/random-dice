@@ -27,15 +27,85 @@ export const STAT_LABEL: Record<string, string> = {
   gearRate: '相连加成',
   growDur: '成长间隔',
   blizSlow: '减速/层',
+  blizVuln: '易伤/层',
   blizCd: '冷却',
+  assassSpeed: '暗杀弹道',
   hellChance: '即死概率',
+  critRate: '相邻暴击率',
+  spBonus: 'SP 伤害加成',
+  arrowDmg: '箭矢伤害',
+  lowHpBonus: '残血增伤',
+  rgDur: '变形间隔',
+  range: '攻击范围',
+  instaChance: '即死概率',
+  elec: '电力伤害',
+  growChance: '成长成功率',
+  snowSlow: '减速/层',
+  waveAmp: '每次增幅伤害',
+  waveTime: '增幅间隔',
+  cloneAt: '复制所需出手',
+  pinHits: '每点弹射次数',
+  pinBounce: '每弹增伤',
+  laserDmg: '激光伤害',
+  laserDur: '激光持续',
+  teleportChance: '传送概率',
+  teleportCap: '每点存储上限',
+  speedBonus: '每 1% 速度变化增伤',
+  exhaustSlow: '攻速降低',
+  exhaustDur: '耗尽持续',
+  berserkSplash: '爆发溅射',
+  berserkDur: '爆发持续',
+  solitudeUp: '每点增伤',
+  barrierChance: '每层屏障挡下概率',
+  bountySp: '赏金 SP',
+  decay: '每次出手衰减',
+  splashRate: '溅射比例',
+  rockDmg: '滚石伤害',
+  rockCd: '滚石间隔',
+  stunChance: '眩晕概率',
+  healPct: '治疗量（最大生命）',
+  silenceTargets: '每点噤声数',
+  silenceDur: '噤声持续',
+  royalTargets: '每点改造数',
+  comboDmg: '每层连击伤害',
+  atkDown: '对手攻速降低',
+  flowUp: '对手移速提高',
+  nukeDmg: '核弹伤害（最大生命）',
+  nukeRange: '核弹范围',
+  mineDmg: '地雷伤害（当前生命）',
+  factoryDmg: '工厂爆炸伤害（已损失生命）',
+  layCd: '埋雷间隔',
+  mineDur: '地雷存在',
+  sandSlow: '流沙减速',
+  sandDur: '流沙持续',
+  typhoonUp: '每阶级攻速',
+  phase1: '一阶段持续',
+  phase2: '二阶段持续',
+  bubbleCrit: '每层泡泡暴击加成',
+  shieldDur: '护盾持续',
+  shieldCd: '护盾冷却',
+  atomDmg: '原子伤害（当前生命）',
+  orbit: '原子公转周期',
+  rageDmg: '每层狂怒伤害',
+  rageSpd: '每层狂怒攻速',
+  rageCd: '叠层间隔',
+  medusaDur: '石化时间/点',
+  medusaDmg: '石化伤害（当前生命）/点',
+  tsunamiLost: '海啸伤害（已损失生命）',
+  tsunamiCur: '海啸伤害（当前生命）',
+  tsunamiHits: '海啸碰撞次数',
 };
 
-const PCT_KEYS = new Set(['slow', 'lockChance', 'crack', 'gearRate', 'blizSlow', 'hellChance', 'lightBuff', 'speedUp']);
-const SEC_KEYS = new Set(['interval', 'lockDur', 'mineCd', 'trapDur', 'gasDur', 'absorbCd', 'gustDur', 'gustCd', 'growDur', 'blizCd']);
+const PCT_KEYS = new Set(['slow', 'lockChance', 'crack', 'gearRate', 'blizSlow', 'blizVuln', 'hellChance', 'lightBuff', 'speedUp', 'critRate', 'spBonus', 'arrowDmg', 'lowHpBonus', 'instaChance', 'growChance', 'snowSlow', 'pinBounce', 'teleportChance', 'speedBonus', 'exhaustSlow', 'berserkSplash', 'solitudeUp', 'barrierChance', 'decay', 'splashRate', 'stunChance', 'healPct', 'atkDown', 'flowUp', 'sandSlow', 'typhoonUp', 'bubbleCrit']);
+/** 以「百分数」为单位存储的属性（20 = 20%），显示时不再乘 100 */
+const PCT100_KEYS = new Set(['nukeDmg', 'nukeRange', 'mineDmg', 'factoryDmg', 'atomDmg', 'rageDmg', 'rageSpd', 'medusaDmg', 'tsunamiLost', 'tsunamiCur']);
+const CELL_KEYS = new Set(['range']);
+const SEC_KEYS = new Set(['interval', 'lockDur', 'mineCd', 'trapDur', 'gasDur', 'absorbCd', 'gustDur', 'gustCd', 'growDur', 'blizCd', 'rgDur', 'assassSpeed', 'waveTime', 'laserDur', 'exhaustDur', 'berserkDur', 'rockCd', 'silenceDur', 'layCd', 'mineDur', 'sandDur', 'phase1', 'phase2', 'shieldDur', 'shieldCd', 'orbit', 'rageCd', 'medusaDur']);
 
 export function statText(key: string, v: number): string {
+  if (PCT100_KEYS.has(key)) return v.toFixed(1).replace(/\.?0+$/, '') + '%';
   if (PCT_KEYS.has(key)) return pct(v, 1);
+  if (CELL_KEYS.has(key)) return v.toFixed(1) + ' 格';
   if (SEC_KEYS.has(key)) return v.toFixed(2) + ' 秒';
   return Number.isInteger(v) ? fmt(v) : v.toFixed(1);
 }

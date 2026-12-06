@@ -15,7 +15,10 @@
 export type SfxName =
   | 'click' | 'error' | 'summon' | 'merge' | 'powerup' | 'pip' | 'hit' | 'crit' | 'zap' | 'freeze' | 'poison'
   | 'boom' | 'sp' | 'waveStart' | 'bossSpawn' | 'bossSkill' | 'meteor' | 'leak' | 'heartLost' | 'victory' | 'defeat'
-  | 'coin' | 'unlock' | 'upgrade' | 'silence' | 'shuffle';
+  | 'coin' | 'unlock' | 'upgrade' | 'silence' | 'shuffle' | 'pin' | 'laser' | 'amp' | 'clone'
+  | 'swap' | 'teleport' | 'exhaust' | 'berserker' | 'barrier'
+  | 'rekindle' | 'boulder' | 'heal' | 'royal' | 'combo'
+  | 'nuke' | 'bubblePop' | 'mineBlast' | 'typhoonShift';
 
 /** 背景音乐曲目。 */
 export type MusicTrack = 'menu' | 'battle' | 'boss';
@@ -497,6 +500,143 @@ export class GameAudio {
     const f = (midi: number): number => midiToFreq(midi) * pitch;
 
     switch (name) {
+      case 'swap': {
+        // 换位：两声交叉的上下滑音。
+        this.tone(out, at, {
+          freq: f(64), to: f(71), type: 'triangle', dur: 0.12, attack: 0.004, decay: 0.11, gain: 0.13,
+        });
+        this.tone(out, at + 0.09, {
+          freq: f(71), to: f(64), type: 'triangle', dur: 0.12, attack: 0.004, decay: 0.11, gain: 0.11,
+        });
+        return 0.3;
+      }
+      case 'teleport': {
+        // 传送：下行扫频 + 收束的噪声。
+        this.tone(out, at, {
+          freq: f(88), to: f(60), type: 'sine', dur: 0.22, attack: 0.005, decay: 0.2, gain: 0.13,
+          vibrato: { rate: 14, depth: 12 },
+        });
+        this.noise(out, at, { dur: 0.16, gain: 0.05, filter: 'bandpass', freq: 2400, to: 700, q: 2 });
+        return 0.3;
+      }
+      case 'exhaust': {
+        // 耗尽：低沉的下滑音。
+        this.tone(out, at, {
+          freq: f(57), to: f(45), type: 'sawtooth', dur: 0.3, attack: 0.01, decay: 0.28, gain: 0.12,
+          filter: { type: 'lowpass', freq: 1200, to: 400, q: 1.5 },
+        });
+        return 0.36;
+      }
+      case 'berserker': {
+        // 狂战士爆发：低频锯齿波上行 + 一阵噪声冲击。
+        this.tone(out, at, {
+          freq: f(45), to: f(57), type: 'sawtooth', dur: 0.34, attack: 0.006, decay: 0.32, gain: 0.14,
+          filter: { type: 'lowpass', freq: 600, to: 2400, q: 1.2 },
+        });
+        this.noise(out, at, { dur: 0.2, gain: 0.07, filter: 'bandpass', freq: 900, to: 3000, q: 1.2, attack: 0.01 });
+        return 0.4;
+      }
+      case 'barrier': {
+        // 屏障挡下技能：两声清脆的高音铃 + 短促的金属噪声。
+        this.tone(out, at, {
+          freq: f(81), type: 'triangle', dur: 0.16, attack: 0.003, decay: 0.15, gain: 0.13,
+        });
+        this.tone(out, at + 0.07, {
+          freq: f(88), type: 'sine', dur: 0.22, attack: 0.003, decay: 0.2, gain: 0.1,
+        });
+        this.noise(out, at, { dur: 0.06, gain: 0.05, filter: 'highpass', freq: 4200 });
+        return 0.34;
+      }
+      case 'rekindle': {
+        // 重燃：火苗窜起的上行滑音 + 一阵短促的噪声。
+        this.tone(out, at, {
+          freq: f(57), to: f(76), type: 'triangle', dur: 0.26, attack: 0.01, decay: 0.24, gain: 0.13,
+        });
+        this.noise(out, at, { dur: 0.22, gain: 0.06, filter: 'bandpass', freq: 700, to: 2600, q: 1.2, attack: 0.02 });
+        return 0.34;
+      }
+      case 'boulder': {
+        // 滚石：低沉的隆隆声 + 一下闷响。
+        this.tone(out, at, {
+          freq: f(38), to: f(33), type: 'sine', dur: 0.42, attack: 0.02, decay: 0.4, gain: 0.2,
+        });
+        this.noise(out, at, { dur: 0.34, gain: 0.07, filter: 'lowpass', freq: 500, to: 180, q: 1, attack: 0.03 });
+        return 0.48;
+      }
+      case 'heal': {
+        // 治疗：两声柔和上行的正弦铃音。
+        this.tone(out, at, {
+          freq: f(72), type: 'sine', dur: 0.2, attack: 0.008, decay: 0.19, gain: 0.11,
+        });
+        this.tone(out, at + 0.09, {
+          freq: f(79), type: 'sine', dur: 0.26, attack: 0.008, decay: 0.24, gain: 0.1,
+        });
+        return 0.4;
+      }
+      case 'nuke': {
+        // 核爆：厚重的低频轰击 + 一阵下行的噪声冲击。
+        this.tone(out, at, {
+          freq: f(38), to: f(26), type: 'sine', dur: 0.5, attack: 0.004, decay: 0.48, release: 0.16, gain: 0.2,
+        });
+        this.tone(out, at, {
+          freq: f(46), to: f(28), type: 'sawtooth', dur: 0.34, attack: 0.006, decay: 0.32, gain: 0.09,
+          filter: { type: 'lowpass', freq: 700, to: 180, q: 1.4 },
+        });
+        this.noise(out, at, {
+          dur: 0.46, gain: 0.1, filter: 'lowpass', freq: 1800, to: 90, q: 1,
+          attack: 0.004, release: 0.2,
+        });
+        this.noise(out, at, {
+          dur: 0.4, gain: 0.06, filter: 'bandpass', freq: 700, to: 180, q: 1.2, at: 0.03, release: 0.18,
+        });
+        return 0.66;
+      }
+      case 'bubblePop': {
+        // 泡泡破裂：短促明亮的「啵」声，高频快速下滑。
+        this.tone(out, at, {
+          freq: 2400 * pitch, to: 600 * pitch, type: 'sine',
+          dur: 0.07, attack: 0.001, decay: 0.065, gain: 0.15,
+        });
+        this.tone(out, at + 0.015, {
+          freq: 900 * pitch, to: 320 * pitch, type: 'triangle',
+          dur: 0.09, attack: 0.002, decay: 0.085, gain: 0.08,
+        });
+        this.noise(out, at, { dur: 0.03, gain: 0.05, filter: 'bandpass', freq: 3200, to: 1600, q: 2 });
+        return 0.19;
+      }
+      case 'mineBlast': {
+        // 地雷爆炸：短促的中低频闷响 + 一下金属感的噪声。
+        this.tone(out, at, {
+          freq: 140 * pitch, to: 60 * pitch, type: 'sine',
+          dur: 0.16, attack: 0.002, decay: 0.15, gain: 0.18,
+        });
+        this.tone(out, at, {
+          freq: 220 * pitch, to: 90 * pitch, type: 'square',
+          dur: 0.07, attack: 0.002, decay: 0.065, gain: 0.07,
+          filter: { type: 'lowpass', freq: 900, to: 420, q: 1.2 },
+        });
+        this.noise(out, at, { dur: 0.12, gain: 0.09, filter: 'bandpass', freq: 2600, to: 1400, q: 3 });
+        this.noise(out, at, {
+          dur: 0.2, gain: 0.06, filter: 'lowpass', freq: 600, to: 200, at: 0.02, release: 0.1,
+        });
+        return 0.36;
+      }
+      case 'typhoonShift': {
+        // 台风变身：上行的风声扫频 + 一阵带通噪声。
+        this.noise(out, at, {
+          dur: 0.36, gain: 0.1, filter: 'bandpass', freq: 400, to: 3400, q: 1.3,
+          attack: 0.04, release: 0.12,
+        });
+        this.tone(out, at, {
+          freq: f(45), to: f(72), type: 'sawtooth', dur: 0.34, attack: 0.03, decay: 0.2,
+          sustain: 0.6, release: 0.14, gain: 0.1,
+          filter: { type: 'lowpass', freq: 700, to: 2800, q: 1.4 },
+        });
+        this.noise(out, at, {
+          dur: 0.2, gain: 0.05, filter: 'bandpass', freq: 5000, to: 1200, q: 2.2, at: 0.14, release: 0.14,
+        });
+        return 0.48;
+      }
       case 'click': {
         // UI 轻点：短促三角波下滑。
         this.tone(out, at, {
@@ -834,6 +974,84 @@ export class GameAudio {
           dur: 0.18, gain: 0.05, filter: 'bandpass', freq: 1800, to: 3400, q: 0.7, at: 0.38,
         });
         return 0.62;
+      }
+      case 'pin': {
+        // 弹珠：清脆的弹跳音，短促上扬。
+        const j = jitter(0.1);
+        this.tone(out, at, {
+          freq: 620 * pitch * j, to: 1240 * pitch * j, type: 'triangle',
+          dur: 0.06, attack: 0.002, decay: 0.055, gain: 0.1,
+        });
+        this.noise(out, at, { dur: 0.02, gain: 0.03, filter: 'highpass', freq: 4200 });
+        return 0.1;
+      }
+      case 'laser': {
+        // 激光：下行扫频的锯齿波 + 高频嘶声，铺满 0.7 秒的扫掠。
+        this.tone(out, at, {
+          freq: 2400 * pitch, to: 420 * pitch, type: 'sawtooth',
+          dur: 0.5, attack: 0.004, decay: 0.46, gain: 0.09,
+          filter: { type: 'bandpass', freq: 2600, to: 900, q: 2.5 },
+        });
+        this.tone(out, at, {
+          freq: 1200 * pitch, to: 210 * pitch, type: 'square',
+          dur: 0.5, attack: 0.004, decay: 0.46, gain: 0.035,
+          filter: { type: 'lowpass', freq: 1800, to: 500, q: 1 },
+        });
+        this.noise(out, at, {
+          dur: 0.45, gain: 0.04, filter: 'bandpass', freq: 5200, to: 1800, q: 2, release: 0.2,
+        });
+        return 0.6;
+      }
+      case 'amp': {
+        // 增幅：上行的水声扫频 + 一声亮音。
+        this.noise(out, at, {
+          dur: 0.3, gain: 0.07, filter: 'bandpass', freq: 600, to: 3200, q: 1.6,
+          attack: 0.04, release: 0.14,
+        });
+        this.tone(out, at, {
+          freq: f(76), to: f(83), type: 'sine',
+          dur: 0.16, attack: 0.006, decay: 0.15, gain: 0.09, at: 0.16,
+        });
+        return 0.4;
+      }
+      case 'clone': {
+        // 克隆：两声重叠的「啪」，像盖章。
+        this.tone(out, at, {
+          freq: 480 * pitch, to: 300 * pitch, type: 'triangle',
+          dur: 0.05, attack: 0.002, decay: 0.045, gain: 0.11,
+        });
+        this.tone(out, at, {
+          freq: 720 * pitch, to: 460 * pitch, type: 'triangle',
+          dur: 0.06, attack: 0.002, decay: 0.055, gain: 0.1, at: 0.07,
+        });
+        this.noise(out, at, { dur: 0.03, gain: 0.04, filter: 'bandpass', freq: 2600, q: 1.5, at: 0.07 });
+        return 0.18;
+      }
+      case 'royal': {
+        // 王室：一声清脆的铃音 + 上扬的琶音，像洗牌后亮牌。
+        const steps = [72, 79, 76, 84];
+        for (let i = 0; i < steps.length; i++) {
+          this.tone(out, at, {
+            freq: f(steps[i]), type: 'triangle', dur: 0.12, attack: 0.003, decay: 0.11,
+            gain: 0.09, at: i * 0.055,
+          });
+        }
+        this.noise(out, at, { dur: 0.12, gain: 0.04, filter: 'bandpass', freq: 3200, q: 1.2 });
+        return 0.36;
+      }
+      case 'combo': {
+        // 连击：两声短促的上扬敲击，音高随 pitch 略微升高。
+        this.tone(out, at, {
+          freq: 520 * pitch, to: 780 * pitch, type: 'square',
+          dur: 0.06, attack: 0.002, decay: 0.055, gain: 0.08,
+          filter: { type: 'lowpass', freq: 2400, q: 1 },
+        });
+        this.tone(out, at, {
+          freq: 780 * pitch, to: 1040 * pitch, type: 'square',
+          dur: 0.07, attack: 0.002, decay: 0.065, gain: 0.08, at: 0.07,
+          filter: { type: 'lowpass', freq: 2800, q: 1 },
+        });
+        return 0.18;
       }
       default:
         return 0;

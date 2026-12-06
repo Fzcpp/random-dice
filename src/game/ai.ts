@@ -13,10 +13,20 @@ const EFFECT_SCORE: Record<string, number> = {
   sacrifice: 5,
   mimic: 4,
   assassin: 3,
+  nuclear: 5,
+  bubble: 4,
+  medusa: 4,
+  tsunami: 4,
 };
 
-function effectTable(profile: AiProfile): Record<string, number> {
-  return profile.keepGrowth ? { ...EFFECT_SCORE, growth: -2 } : EFFECT_SCORE;
+/** 形状记忆生效时：小丑 + 小丑得到永久的随机骰子（加分），小丑 + 其他只有 15 秒的复制体（扣分） */
+const JOKER_TRAIT_BONUS = 6;
+
+function effectTable(b: Battle, side: Side, profile: AiProfile): Record<string, number> {
+  const table: Record<string, number> = profile.keepGrowth ? { ...EFFECT_SCORE, growth: -2 } : { ...EFFECT_SCORE };
+  // 形状记忆：复制体 15 秒后变回小丑，合成只是临时复制并让小丑点数 +1，长期等于把对方的骰子换成小丑
+  if (b.traitOn(side, 'joker')) table.joker = 0;
+  return table;
 }
 
 /** 盘面上当前总输出最高的类型 */
@@ -40,7 +50,12 @@ function mergePairs(b: Battle, side: Side): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < SLOTS; i++) {
     for (let j = i + 1; j < SLOTS; j++) {
-      if (b.canMerge(side, i, j)) out.push([i, j]);
+      if (!b.canMerge(side, i, j)) continue;
+      // 换位不提高点数，AI 不做换位
+      const a = b.sides[side].board[i];
+      const c = b.sides[side].board[j];
+      if (a && c && (a.type === 'switch' || c.type === 'switch')) continue;
+      out.push([i, j]);
     }
   }
   return out;
@@ -49,8 +64,9 @@ function mergePairs(b: Battle, side: Side): [number, number][] {
 /** 按估值挑一对合成；mergeRandom 概率下改为随机挑 */
 function choosePair(b: Battle, s: SideState, pairs: [number, number][], profile: AiProfile, main: DiceId): [number, number] {
   if (b.rng.chance(profile.mergeRandom ?? 1 - profile.quality)) return b.rng.pick(pairs);
-  const effects = effectTable(profile);
+  const effects = effectTable(b, s.index, profile);
   const mainBonus = profile.mainMergeBonus ?? 0;
+  const jokerTrait = b.traitOn(s.index, 'joker');
   let best = pairs[0];
   let bestScore = -Infinity;
   for (const pair of pairs) {
@@ -64,6 +80,12 @@ function choosePair(b: Battle, s: SideState, pairs: [number, number][], profile:
       if (d.type === main) score += mainBonus;
       score -= d.pips * 0.5;
     }
+    if (jokerTrait) {
+      const ja = a.type === 'joker';
+      const jc = c.type === 'joker';
+      if (ja && jc) score += JOKER_TRAIT_BONUS;
+      else if (ja || jc) score -= JOKER_TRAIT_BONUS;
+    }
     if (score > bestScore) {
       bestScore = score;
       best = pair;
@@ -74,7 +96,9 @@ function choosePair(b: Battle, s: SideState, pairs: [number, number][], profile:
 
 /** 挑强化类型：主输出优先，其次盘面数量最多的类型；powerRandom 概率下随机挑 */
 function choosePower(b: Battle, s: SideState, profile: AiProfile, main: DiceId): DiceId | null {
+  // 地雷没有强化等级（强化按钮是切换模式），AI 不切换
   const affordable = s.deck.filter((t) => {
+    if (t === 'landmine') return false;
     const c = b.powerCost(s.index, t);
     return c !== null && s.sp >= c;
   });
@@ -129,7 +153,11 @@ export function aiThink(b: Battle, side: Side, profile: AiProfile): void {
     const eager = profile.mergeEager === true && (s.sp >= cost || empty >= 2);
     const chosen = choosePair(b, s, pairs, profile, main);
     const first = s.board[chosen[0]];
-    const effect = first !== null && (effectTable(profile)[first.type] ?? 0) > 0;
+    const second = s.board[chosen[1]];
+    const effects = effectTable(b, side, profile);
+    let effect = first !== null && (effects[first.type] ?? 0) > 0;
+    // 形状记忆生效时，两枚小丑合成能得到永久的随机骰子，同样值得主动合成
+    if (!effect && first !== null && second !== null && first.type === 'joker' && second.type === 'joker' && b.traitOn(side, 'joker')) effect = true;
     if (needSpace || eager || (effect && empty >= 3)) {
       b.merge(side, chosen[0], chosen[1]);
       return;

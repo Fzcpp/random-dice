@@ -14,9 +14,11 @@
  *
  * 覆盖项只影响本次模拟，不改源码：
  *   --boss / --growth / --spawn / --spawnStep / --spawnMin   balance.ts 的 TUNING
+ *   --mod-elec-mul / --mod-elec-add                           改造电力弹射递增的乘数与加数（balance.ts 的 TUNING）
  *   --stat=<骰子>.<数值>.<base|perClass|perPower>=<值>        diceData.ts 的数值，可重复
  *   --p-quality / --p-interval / --o-quality / --o-interval   玩家侧 / 对手侧 AI 的决策质量与间隔
  *   --p-knobs / --o-knobs                                       玩家侧 / 对手侧 AI 的其余策略旋钮（JSON）
+ *   --p-classes / --o-classes                                   玩家侧 / 对手侧骰子阶级覆盖（JSON，例如 '{"modifiedelectric":15}'；"*" 表示其余全部；缺省取稀有度起始阶级）
  *   --jobs=<线程数>                                           默认取 CPU 核数，最多 8
  */
 import { build } from 'esbuild';
@@ -47,6 +49,8 @@ if (args.growth) tuning.mobHpGrowth = Number(args.growth);
 if (args.spawn) tuning.spawnIntervalFirst = Number(args.spawn);
 if (args.spawnStep) tuning.spawnIntervalStep = Number(args.spawnStep);
 if (args.spawnMin) tuning.spawnIntervalMin = Number(args.spawnMin);
+if (args['mod-elec-mul']) tuning.modElecArcMul = Number(args['mod-elec-mul']);
+if (args['mod-elec-add']) tuning.modElecArcAdd = Number(args['mod-elec-add']);
 const aiOverrides = [{}, {}];
 if (args['p-quality']) aiOverrides[0].quality = Number(args['p-quality']);
 if (args['p-interval']) aiOverrides[0].interval = Number(args['p-interval']);
@@ -54,6 +58,9 @@ if (args['o-quality']) aiOverrides[1].quality = Number(args['o-quality']);
 if (args['o-interval']) aiOverrides[1].interval = Number(args['o-interval']);
 if (args['p-knobs']) Object.assign(aiOverrides[0], JSON.parse(args['p-knobs']));
 if (args['o-knobs']) Object.assign(aiOverrides[1], JSON.parse(args['o-knobs']));
+const sideClasses = [{}, {}];
+if (args['p-classes']) Object.assign(sideClasses[0], JSON.parse(args['p-classes']));
+if (args['o-classes']) Object.assign(sideClasses[1], JSON.parse(args['o-classes']));
 
 /** 把 --stat 覆盖项写进打包后的 DICE 表（运行时读取，没有模块级缓存） */
 function applyStats(sim, specs = statSpecs) {
@@ -85,8 +92,8 @@ function runJob(sim, job, useMirror) {
   for (let i = 0; i < job.n; i++) {
     const r = sim.runBattle({
       seed: job.seed + i * 7919,
-      player: { deck: job.deck.dice },
-      opponent: { deck: useMirror ? job.deck.dice : job.opponent ? job.opponent.dice : profile.deck },
+      player: { deck: job.deck.dice, classes: sideClasses[0] },
+      opponent: { deck: useMirror ? job.deck.dice : job.opponent ? job.opponent.dice : profile.deck, classes: sideClasses[1] },
       difficulty: job.difficulty,
       playerIsAi: true,
       aiOverrides,
@@ -111,6 +118,7 @@ if (!isMainThread) {
   // worker 不继承 process.argv，覆盖项只能通过 workerData 传进来
   Object.assign(tuning, workerData.tuning ?? {});
   aiOverrides.forEach((o, i) => Object.assign(o, (workerData.aiOverrides ?? [])[i] ?? {}));
+  sideClasses.forEach((o, i) => Object.assign(o, (workerData.classes ?? [])[i] ?? {}));
   parentPort.postMessage(workerData.jobs.map((job) => runJob(sim, job, workerData.mirror === true)));
 } else {
   await main();
@@ -131,6 +139,13 @@ async function main() {
   const bundle = pathToFileURL(outfile).href;
   const sim = await import(bundle + '?t=' + Date.now());
   applyStats(sim);
+  // 阶级覆盖里的 "*" 表示所有没单独指定的骰子
+  for (const o of sideClasses) {
+    if (o['*'] === undefined) continue;
+    const all = o['*'];
+    delete o['*'];
+    for (const id of Object.keys(sim.DICE)) if (o[id] === undefined) o[id] = all;
+  }
 
   const decks = (args.decks ?? sim.PRESET_DECKS.map((d) => d.id).join(','))
     .split(',')
@@ -181,7 +196,7 @@ async function main() {
       .map(
         (slice) =>
           new Promise((resolve, reject) => {
-            const worker = new Worker(new URL(import.meta.url), { workerData: { bundle, jobs: slice, tuning, aiOverrides, mirror, statSpecs } });
+            const worker = new Worker(new URL(import.meta.url), { workerData: { bundle, jobs: slice, tuning, aiOverrides, classes: sideClasses, mirror, statSpecs } });
             worker.once('message', resolve);
             worker.once('error', reject);
           }),
@@ -203,6 +218,7 @@ async function main() {
     Object.keys(tuning).length ? JSON.stringify(tuning) : '',
     statSpecs.length ? '数值 ' + statSpecs.join(' ') : '',
     aiOverrides.some((o) => Object.keys(o).length) ? 'AI ' + JSON.stringify(aiOverrides) : '',
+    sideClasses.some((o) => Object.keys(o).length) ? '阶级 ' + JSON.stringify(sideClasses) : '',
   ]
     .filter(Boolean)
     .join(' · ');

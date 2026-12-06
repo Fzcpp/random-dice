@@ -3,9 +3,13 @@ import { SIM_DT } from '../core/balance';
 import type { Side } from '../core/types';
 import { Battle, BattleOptions } from './Battle';
 
-export { DICE, DICE_ORDER, START_CLASS } from '../core/diceData';
+export * from '../core/balance';
+export { DICE, DICE_ORDER, START_CLASS, stat } from '../core/diceData';
+export * from '../core/traitData';
 export { AI_PROFILES, BOSS_POOLS, PRESET_DECKS } from '../core/enemyData';
 export { Battle } from './Battle';
+export { attackInterval } from './combat';
+export * from './path';
 
 export interface SimResult {
   winner: Side | null;

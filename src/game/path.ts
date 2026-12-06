@@ -35,6 +35,11 @@ const SEGMENTS = WAYPOINTS.map((p, i) => {
   return { x: p[0], z: p[1], dx: dx / len, dz: dz / len, len };
 });
 
+/** 路径拐角所在的距离（格）：起点 → 左下角 → 左上角 → 右上角 → 右下角 */
+export const PATH_CORNERS: readonly number[] = SEGMENTS.slice(0, -1).map((_, i) =>
+  SEGMENTS.slice(0, i + 1).reduce((sum, seg) => sum + seg.len, 0),
+);
+
 /** 路径上距离起点 dist（格）处的位置；超出全长时停在终点 */
 export function pathPoint(dist: number): PathPoint {
   let d = Math.max(0, Math.min(PATH_LENGTH, dist));
@@ -50,6 +55,22 @@ export function pathPoint(dist: number): PathPoint {
   }
   const last = SEGMENTS[SEGMENTS.length - 1];
   return { x: last.x + last.dx * last.len, z: last.z + last.dz * last.len, angle: Math.atan2(last.dx, last.dz) };
+}
+
+/** 格位中心到路径上 dist 处的直线距离（格） */
+export function slotPathDistance(slot: number, dist: number): number {
+  const p = slotPos(slot);
+  const q = pathPoint(dist);
+  return Math.hypot(p.x - q.x, p.z - q.z);
+}
+
+/**
+ * 格位中心到路径的最近距离（格）。外圈 12 格是 1.5，中间三格是 2.5；
+ * 剑刃的近战范围取两者之间，所以外圈能打到路径、中间打不到。
+ */
+export function slotPathReach(slot: number): number {
+  const p = slotPos(slot);
+  return Math.min(Math.abs(WAYPOINTS[1][0]) - Math.abs(p.x), Math.abs(WAYPOINTS[1][1]) - Math.abs(p.z));
 }
 
 /** 两条路径位置之间的最短距离（环形路径） */

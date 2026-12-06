@@ -235,6 +235,182 @@ img.glyph.big {
   color: var(--good);
 }
 
+.floater.homerun {
+  color: #fff2a8;
+  font-size: 24px;
+  letter-spacing: 1px;
+}
+
+.floater.insta {
+  color: #d9c8ff;
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+
+.floater.grow {
+  color: var(--good);
+  font-size: 16px;
+}
+
+.floater.wilt {
+  color: var(--danger);
+  font-size: 16px;
+}
+
+.floater.amp {
+  color: #9cc8ff;
+  font-size: 16px;
+}
+
+.floater.clone {
+  color: #f2ead2;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.swap {
+  color: #ff9ec4;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.teleport {
+  color: #9af5e2;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.release {
+  color: #9af5e2;
+  font-size: 16px;
+}
+
+.floater.exhaust {
+  color: #b9bcff;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.berserk {
+  color: #ff8a5c;
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+
+.floater.barrier {
+  color: #8fdcff;
+  font-size: 20px;
+  letter-spacing: 3px;
+}
+
+.floater.bounty {
+  color: #ffd24a;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.extinguish {
+  color: #b9c0d0;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.floater.rekindle {
+  color: #ffb347;
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+.floater.boulder {
+  color: #d8c7ad;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.floater.silence {
+  color: #b9bfdc;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.floater.royal {
+  color: #ffd36b;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.floater.combo {
+  color: #ff9d7a;
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+
+.floater.comboDown {
+  color: #b9c0d0;
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+
+.floater.nuke {
+  color: #e6ff4d;
+  font-size: 24px;
+  letter-spacing: 3px;
+}
+
+.floater.bubble {
+  color: #ffc4f0;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.block {
+  color: #ffd0f2;
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+.floater.mine {
+  color: #ffb347;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+
+.floater.typhoon {
+  color: #a8c0ff;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.floater.shield {
+  color: #b8d4ff;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.shock {
+  color: #7afcff;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.floater.rage {
+  color: #ff5d73;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+
+.floater.medusa {
+  color: #6fe39a;
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+
+.floater.tsunami {
+  color: #8fb0ff;
+  font-size: 18px;
+  letter-spacing: 3px;
+}
+
 /* ———————————————————————— HUD ———————————————————————— */
 
 .hud {
@@ -483,6 +659,25 @@ img.glyph.big {
   margin: 8px 0;
   color: var(--soft);
   line-height: 1.6;
+}
+
+.trait {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.trait.on {
+  border-left-color: var(--gold);
+  color: var(--soft);
+}
+
+.trait b {
+  color: var(--gold);
 }
 
 .ins-stats {
@@ -741,6 +936,10 @@ img.glyph.big {
 
 .power.maxed .p-cost {
   color: var(--good);
+}
+
+.power.moving .p-cost {
+  color: var(--danger);
 }
 
 /* ———————————————————————— 界面 ———————————————————————— */

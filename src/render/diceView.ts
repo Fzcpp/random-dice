@@ -204,6 +204,59 @@ const TOP_GEO = new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2).transl
 const FRONT_GEO = new THREE.PlaneGeometry(0.62, 0.57).translate(0, 0.36, 0.3915);
 const GRAVITY_GEO = new THREE.TorusGeometry(0.4, 0.035, 6, 28).rotateX(Math.PI / 2);
 const METEOR_GEO = new THREE.TorusGeometry(0.5, 0.045, 6, 28).rotateX(Math.PI / 2);
+/** 孤独：点数最高、正在出手的那枚脚下的光环 */
+const HALO_GEO = new THREE.TorusGeometry(0.56, 0.03, 6, 32).rotateX(Math.PI / 2);
+/** 烈焰：绕在骰子腰上的余烬环，余烬越足环越大越亮 */
+const EMBER_GEO = new THREE.TorusGeometry(0.5, 0.035, 6, 28).rotateX(Math.PI / 2);
+const EMBER_HOT = new THREE.Color(0xffb347);
+const EMBER_COOL = new THREE.Color(0x8a3b16);
+/** 泡泡：罩在骰子上的半透明球 */
+const BUBBLE_GEO = new THREE.SphereGeometry(0.62, 18, 12);
+/** 台风：一阶段与二阶段绕着骰子旋转的风环（一段圆弧，转起来才看得出来） */
+const WIND_GEO = new THREE.TorusGeometry(0.6, 0.03, 6, 22, Math.PI * 1.35).rotateX(Math.PI / 2);
+/** 台风：一阶段的风色与二阶段的金色 */
+const TYPHOON_TINT1 = new THREE.Color(0xa8c0ff);
+const TYPHOON_TINT2 = new THREE.Color(0xfff2a8);
+
+/** 耗尽：被对手的耗尽命中时的染色 */
+const EXHAUST_TINT = new THREE.Color(0x9aa0ff);
+/** 时间：被对手的时间骰降低攻速时的淡蓝染色 */
+const TIME_TINT = new THREE.Color(0x8fd8ff);
+
+/** 狂战士爆发期间的染色 */
+const BERSERK_TINT = new THREE.Color(0xff5a3c);
+
+/** 骰子右上角的数量徽标：传送存储 / 屏障层数 / 赏金标记，按（种类、数字）缓存 */
+type BadgeKind = 'stored' | 'barrier' | 'marks';
+const BADGE_RING: Record<BadgeKind, string> = { stored: '#7af0d8', barrier: '#6fd3ff', marks: '#ffd24a' };
+const badgeCache = new Map<string, THREE.CanvasTexture>();
+function badgeTexture(kind: BadgeKind, n: number): THREE.CanvasTexture {
+  const key = kind + n;
+  let tex = badgeCache.get(key);
+  if (!tex) {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 64;
+    const c = cv.getContext('2d');
+    if (c) {
+      c.fillStyle = 'rgba(10, 14, 24, 0.88)';
+      c.beginPath();
+      c.arc(32, 32, 26, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = BADGE_RING[kind];
+      c.lineWidth = 5;
+      c.stroke();
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 34px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(String(n), 32, 35);
+    }
+    tex = new THREE.CanvasTexture(cv);
+    badgeCache.set(key, tex);
+  }
+  return tex;
+}
 
 function easeOutBounce(t: number): number {
   const n = 7.5625;
@@ -221,6 +274,28 @@ export interface DieStatus {
   gravity: number;
   /** 陨石锁定剩余时间；0 表示没有 */
   meteor: number;
+  /** 耗尽剩余时间；0 表示没有 */
+  exhaust: number;
+  /** 传送：存进骰子里的敌人数量 */
+  stored: number;
+  /** 狂战士爆发剩余时间；0 表示不在爆发 */
+  berserk: number;
+  /** 屏障：当前层数 */
+  barriers: number;
+  /** 赏金：身上的标记层数 */
+  marks: number;
+  /** 孤独：点数不是最高，处于休眠 */
+  dormant: boolean;
+  /** 孤独：点数最高，正在出手 */
+  active: boolean;
+  /** 烈焰：余烬（1 = 满，0 = 已熄灭） */
+  ember: number;
+  /** 时间：被对手的时间骰降低攻速的比例；0 表示不受影响 */
+  timeDown: number;
+  /** 泡泡：当前层数 */
+  bubbles: number;
+  /** 台风：当前阶段（0 基本 / 1 一阶段 / 2 二阶段） */
+  phase: number;
 }
 
 export class DieView {
@@ -243,6 +318,17 @@ export class DieView {
   private readonly iconMat: THREE.SpriteMaterial;
   private readonly gravityRing: THREE.Mesh;
   private readonly meteorRing: THREE.Mesh;
+  private readonly halo: THREE.Mesh;
+  private readonly emberRing: THREE.Mesh;
+  private readonly emberMat: THREE.MeshBasicMaterial;
+  private readonly bubble: THREE.Mesh;
+  private readonly bubbleMat: THREE.MeshStandardMaterial;
+  private readonly windRing: THREE.Mesh;
+  private readonly windMat: THREE.MeshBasicMaterial;
+  private readonly badge: THREE.Sprite;
+  private readonly badgeMat: THREE.SpriteMaterial;
+  private badgeCount = 0;
+  private badgeKind: BadgeKind | null = null;
   private readonly baseColor = new THREE.Color();
   private readonly targetColor = new THREE.Color();
   homeX = 0;
@@ -314,6 +400,46 @@ export class DieView {
     this.meteorRing.visible = false;
     this.group.add(this.meteorRing);
 
+    this.halo = new THREE.Mesh(HALO_GEO, new THREE.MeshBasicMaterial({ color: 0xb8a6ff }));
+    this.halo.position.y = 0.12;
+    this.halo.visible = false;
+    this.group.add(this.halo);
+
+    this.emberMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+    this.emberRing = new THREE.Mesh(EMBER_GEO, this.emberMat);
+    this.emberRing.position.y = 0.4;
+    this.emberRing.visible = false;
+    this.group.add(this.emberRing);
+
+    this.bubbleMat = new THREE.MeshStandardMaterial({
+      color: 0xffc4f0,
+      emissive: 0xff9de6,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.26,
+      roughness: 0.15,
+      depthWrite: false,
+    });
+    this.bubble = new THREE.Mesh(BUBBLE_GEO, this.bubbleMat);
+    this.bubble.position.y = 0.42;
+    this.bubble.visible = false;
+    this.bubble.renderOrder = 4;
+    this.group.add(this.bubble);
+
+    this.windMat = new THREE.MeshBasicMaterial({ color: 0xa8c0ff });
+    this.windRing = new THREE.Mesh(WIND_GEO, this.windMat);
+    this.windRing.position.y = 0.42;
+    this.windRing.visible = false;
+    this.group.add(this.windRing);
+
+    this.badgeMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true });
+    this.badge = new THREE.Sprite(this.badgeMat);
+    this.badge.scale.set(0.36, 0.36, 1);
+    this.badge.position.set(0.34, 0.98, 0.34);
+    this.badge.visible = false;
+    this.badge.renderOrder = 21;
+    this.group.add(this.badge);
+
     this.applyType();
   }
 
@@ -376,6 +502,14 @@ export class DieView {
     this.dragTX = dx;
     this.dragTZ = dz;
     this.liftT = lifted ? 0.5 : 0;
+  }
+
+  /** 换位：从旧位置滑到当前格位 */
+  glideFrom(x: number, z: number): void {
+    this.dragX = x - this.homeX;
+    this.dragZ = z - this.homeZ;
+    this.dragTX = 0;
+    this.dragTZ = 0;
   }
 
   /** 飞向某个世界坐标后消失（合成来源） */
@@ -454,6 +588,13 @@ export class DieView {
     // 状态染色
     if (st.silence > 0) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.82);
     else if (st.hacked) this.targetColor.copy(this.baseColor).lerp(HACK, 0.45 + Math.sin(time * 18) * 0.12);
+    else if (st.exhaust > 0) this.targetColor.copy(this.baseColor).lerp(EXHAUST_TINT, 0.4 + Math.sin(time * 6) * 0.1);
+    else if (st.timeDown > 0) this.targetColor.copy(this.baseColor).lerp(TIME_TINT, 0.35 + Math.sin(time * 4) * 0.1);
+    else if (st.berserk > 0) this.targetColor.copy(this.baseColor).lerp(BERSERK_TINT, 0.45 + Math.sin(time * 10) * 0.15);
+    else if (st.phase === 2) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT2, 0.5 + Math.sin(time * 14) * 0.15);
+    else if (st.phase === 1) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT1, 0.32);
+    else if (st.dormant) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.7);
+    else if (this.type === 'flame' && st.ember <= 0) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.75);
     else this.targetColor.copy(this.baseColor);
     this.bodyMat.color.lerp(this.targetColor, 1 - Math.exp(-dt * 14));
 
@@ -473,10 +614,62 @@ export class DieView {
       this.gravityRing.scale.set(g, 1, g);
       this.gravityRing.position.y = 0.9 + 0.25 * Math.min(1, st.gravity / GRAVITY_DELAY);
     }
+    // 徽标优先级：传送存储 > 赏金标记 > 屏障层数
+    let kind: BadgeKind | null = null;
+    let count = 0;
+    if (st.stored > 0) {
+      kind = 'stored';
+      count = st.stored;
+    } else if (st.marks > 0) {
+      kind = 'marks';
+      count = st.marks;
+    } else if (st.barriers > 0) {
+      kind = 'barrier';
+      count = st.barriers;
+    }
+    if (kind !== this.badgeKind || count !== this.badgeCount) {
+      this.badgeKind = kind;
+      this.badgeCount = count;
+      if (kind) {
+        this.badgeMat.map = badgeTexture(kind, count);
+        this.badgeMat.needsUpdate = true;
+      }
+    }
+    this.badge.visible = kind !== null;
+
     this.meteorRing.visible = st.meteor > 0;
     if (st.meteor > 0) {
       const m = 0.9 + 1.1 * Math.min(1, st.meteor / METEOR_DELAY);
       this.meteorRing.scale.set(m, 1, m);
+    }
+    this.halo.visible = st.active;
+    if (st.active) {
+      const k = 1 + Math.sin(time * 4) * 0.06;
+      this.halo.scale.set(k, 1, k);
+    }
+    // 泡泡：罩在骰子上的半透明球，层数越多越大越亮
+    this.bubble.visible = st.bubbles > 0;
+    if (st.bubbles > 0) {
+      const k = (st.bubbles >= 2 ? 1.13 : 1) + Math.sin(time * 2.6 + this.phase) * 0.025;
+      this.bubble.scale.set(k, k * 0.96, k);
+      this.bubbleMat.opacity = st.bubbles >= 2 ? 0.42 : 0.26;
+    }
+    // 台风：风环随阶段加快，二阶段变金色
+    const wind = this.type === 'typhoon' ? st.phase : 0;
+    this.windRing.visible = wind > 0;
+    if (wind > 0) {
+      this.windRing.rotation.y = time * (wind === 2 ? 16 : 9);
+      this.windMat.color.copy(wind === 2 ? TYPHOON_TINT2 : TYPHOON_TINT1);
+      const k = wind === 2 ? 1.12 + Math.sin(time * 14) * 0.05 : 1;
+      this.windRing.scale.set(k, 1, k);
+    }
+    // 余烬环：只有烈焰有，随余烬从满到熄灭逐渐收缩、变暗
+    const ember = this.type === 'flame' ? st.ember : 0;
+    this.emberRing.visible = ember > 0;
+    if (ember > 0) {
+      const k = 0.62 + 0.38 * ember + Math.sin(time * 9 + this.phase) * 0.015;
+      this.emberRing.scale.set(k, 1, k);
+      this.emberMat.color.copy(EMBER_COOL).lerp(EMBER_HOT, ember);
     }
   }
 
@@ -489,5 +682,10 @@ export class DieView {
     this.iconMat.dispose();
     (this.gravityRing.material as THREE.Material).dispose();
     (this.meteorRing.material as THREE.Material).dispose();
+    (this.halo.material as THREE.Material).dispose();
+    this.emberMat.dispose();
+    this.bubbleMat.dispose();
+    this.windMat.dispose();
+    this.badgeMat.dispose();
   }
 }

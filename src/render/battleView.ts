@@ -1,6 +1,6 @@
 // 把 Battle 的状态同步到 3D 场景，并把对局事件翻译成特效。
 import * as THREE from 'three';
-import { PATH_LENGTH, SIM_DT } from '../core/balance';
+import { PATH_LENGTH, SIM_DT, WAVE_SPLASH_MAX, WAVE_SPLASH_STEP } from '../core/balance';
 import { DICE } from '../core/diceData';
 import { ENEMY_COLOR } from '../core/enemyData';
 import type { DiceId, EnemyKind, Side } from '../core/types';
@@ -30,7 +30,16 @@ interface DeadPos {
   kind: EnemyKind;
 }
 
-const IDLE: DieStatus = { silence: 0, hacked: false, gravity: 0, meteor: 0 };
+/** 本垒打：被重击击飞、正在空中翻滚的怪物 */
+interface Flying {
+  v: EnemyView;
+  t: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+const IDLE: DieStatus = { silence: 0, hacked: false, gravity: 0, meteor: 0, exhaust: 0, stored: 0, berserk: 0, barriers: 0, marks: 0, dormant: false, active: false, ember: 1, timeDown: 0, bubbles: 0, phase: 0 };
 const SIDES: Side[] = [0, 1];
 
 export class BattleView {
@@ -48,8 +57,10 @@ export class BattleView {
   private readonly pool = new Map<string, EnemyView[]>();
   private readonly hits = new Map<number, HitAgg>();
   private readonly dead = new Map<number, DeadPos>();
+  private readonly flying: Flying[] = [];
   private readonly mergeFrom = new Map<string, number>();
   private readonly tmpXZ: WorldXZ = { x: 0, z: 0, angle: 0 };
+  private readonly tmpXZ2: WorldXZ = { x: 0, z: 0, angle: 0 };
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   private readonly color = new THREE.Color();
@@ -60,7 +71,7 @@ export class BattleView {
     this.assets = assets;
     this.arenas = [new ArenaView(0, assets), new ArenaView(1, assets)];
     stage.scene.add(this.arenas[0].group, this.arenas[1].group);
-    this.fx = new Effects(stage, floaterRoot);
+    this.fx = new Effects(stage, floaterRoot, assets);
   }
 
   get canvas(): HTMLCanvasElement {
@@ -71,6 +82,15 @@ export class BattleView {
     const v = this.enemies.get(id);
     if (!v) return false;
     out.set(v.root.position.x, v.height * 0.55, v.root.position.z);
+    return true;
+  };
+
+  /** 敌人还活着就取它的位置；已经被这一帧击杀就取死亡位置（弹道后到时目标可能已经不在） */
+  private readonly resolveAny = (id: number, out: THREE.Vector3): boolean => {
+    if (this.resolve(id, out)) return true;
+    const p = this.dead.get(id);
+    if (!p) return false;
+    out.set(p.x, p.y, p.z);
     return true;
   };
 
@@ -88,11 +108,14 @@ export class BattleView {
     this.leaving.length = 0;
     for (const v of this.enemies.values()) this.recycle(v);
     this.enemies.clear();
+    for (const f of this.flying) this.recycle(f.v);
+    this.flying.length = 0;
     this.hits.clear();
     this.dead.clear();
     this.mergeFrom.clear();
     this.fx.clear();
     for (const a of this.arenas) a.clearMarks();
+    this.arenas[0].setRange(-1, 0, '');
     this.battle = null;
   }
 
@@ -110,7 +133,25 @@ export class BattleView {
     this.flushHits(dt);
     this.fx.syncFields(b, dt, this.time);
     this.fx.update(dt, this.resolve);
-    for (const a of this.arenas) a.update(dt, this.time);
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const f = this.flying[i];
+      f.t += dt;
+      f.vy -= 18 * dt;
+      const p = f.v.root.position;
+      p.x += f.vx * dt;
+      p.y += f.vy * dt;
+      p.z += f.vz * dt;
+      f.v.root.rotation.x += dt * 10;
+      f.v.root.rotation.z += dt * 7;
+      if (f.t > 1.2) {
+        this.recycle(f.v);
+        this.flying.splice(i, 1);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      this.arenas[i].setDeadly(b.sides[i].deadly);
+      this.arenas[i].update(dt, this.time);
+    }
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const v = this.leaving[i];
       v.update(dt, this.time, IDLE);
@@ -128,10 +169,22 @@ export class BattleView {
     for (const e of b.events) {
       if (e.t === 'merge') {
         this.mergeFrom.set(e.side + ':' + e.from, e.to);
-      } else if (e.t === 'kill' || e.t === 'leak') {
+      } else if (e.t === 'kill' || e.t === 'leak' || e.t === 'teleport') {
         const v = this.enemies.get(e.id);
         if (v && !this.dead.has(e.id)) {
-          this.dead.set(e.id, { x: v.root.position.x, y: v.height * 0.5, z: v.root.position.z, kind: e.kind });
+          this.dead.set(e.id, { x: v.root.position.x, y: v.height * 0.5, z: v.root.position.z, kind: e.t === 'teleport' ? 'common' : e.kind });
+          // 本垒打：模型交给 flying 列表继续播放，不再走回收流程
+          if (e.t === 'kill' && e.homeRun) {
+            this.enemies.delete(e.id);
+            slotWorld(e.side, 7, this.tmpXZ);
+            let dx = v.root.position.x - this.tmpXZ.x;
+            let dz = v.root.position.z - this.tmpXZ.z;
+            const len = Math.hypot(dx, dz) || 1;
+            dx /= len;
+            dz /= len;
+            v.launch();
+            this.flying.push({ v, t: 0, vx: dx * 9, vy: 8, vz: dz * 9 });
+          }
         }
       }
     }
@@ -157,7 +210,11 @@ export class BattleView {
           map.set(d.id, v);
           this.stage.scene.add(v.group);
         } else if (v.slot !== slot) {
+          const ox = v.homeX;
+          const oz = v.homeZ;
           v.setSlot(slot);
+          v.glideFrom(ox, oz);
+          v.pop();
         }
         if (v.type !== d.type) {
           v.setType(d.type);
@@ -167,7 +224,24 @@ export class BattleView {
           v.setPips(d.pips);
           v.pop();
         }
-        v.update(dt, this.time, { silence: d.silence, hacked: d.hacked, gravity: d.gravity, meteor: meteor.get(slot) ?? 0 });
+        const solitude = d.type === 'solitude' && b.solitudeActive(side, slot);
+        v.update(dt, this.time, {
+          silence: d.silence,
+          hacked: d.hacked,
+          gravity: d.gravity,
+          meteor: meteor.get(slot) ?? 0,
+          exhaust: d.exhaust,
+          stored: d.stored.length,
+          berserk: d.berserk,
+          barriers: d.barriers,
+          marks: d.marks.length,
+          dormant: d.type === 'solitude' && !solitude,
+          active: solitude,
+          ember: d.ember,
+          timeDown: b.timeDown(side, d.pips),
+          bubbles: d.bubbles,
+          phase: d.type === 'typhoon' ? d.phase : 0,
+        });
       }
       for (const [id, v] of map) {
         if (seen.has(id)) continue;
@@ -234,7 +308,13 @@ export class BattleView {
       switch (e.t) {
         case 'summon':
           slotWorld(e.side, e.slot, this.tmpXZ);
-          fx.summon(this.tmpXZ.x, this.tmpXZ.z, this.diceColor(e.die));
+          if (e.why === 'clone' && e.from !== undefined && e.from >= 0) {
+            // 克隆：母体到复制体之间画一道连线
+            slotWorld(e.side, e.from, this.tmpXZ2);
+            fx.clone(this.tmpXZ2.x, this.tmpXZ2.z, this.tmpXZ.x, this.tmpXZ.z, this.diceColor(e.die));
+          } else {
+            fx.summon(this.tmpXZ.x, this.tmpXZ.z, this.diceColor(e.die));
+          }
           break;
         case 'merge':
           slotWorld(e.side, e.to, this.tmpXZ);
@@ -243,10 +323,181 @@ export class BattleView {
         case 'transform':
           slotWorld(e.side, e.slot, this.tmpXZ);
           fx.transform(this.tmpXZ.x, this.tmpXZ.z);
+          if (e.why === 'crackedgrowth' && e.delta !== 0) fx.grow(this.tmpXZ.x, this.tmpXZ.z, e.delta > 0);
           break;
         case 'destroy':
           slotWorld(e.side, e.slot, this.tmpXZ);
           fx.destroy(this.tmpXZ.x, this.tmpXZ.z);
+          if (e.why === 'crackedgrowth') fx.shatter(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        case 'arc':
+          if (!this.resolve(e.from, this.v1) || !this.resolve(e.to, this.v2)) break;
+          fx.arc(this.v1, this.v2, this.diceColor('modifiedelectric'));
+          break;
+        case 'snowBoom':
+          if (!this.resolve(e.id, this.v1)) break;
+          fx.snowBoom(this.v1.x, this.v1.z);
+          break;
+        case 'amp':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.amp(this.tmpXZ.x, this.tmpXZ.z, e.level, this.diceColor('wave'));
+          break;
+        case 'pin': {
+          const v = this.viewAtSlot(e.side, e.slot);
+          if (!v) break;
+          if (e.from < 0) this.v1.set(v.group.position.x, 0.78, v.group.position.z);
+          else if (!this.resolveAny(e.from, this.v1)) break;
+          if (!this.resolveAny(e.to, this.v2)) break;
+          if (e.k === 0) v.kick(this.v2.x - this.v1.x, this.v2.z - this.v1.z);
+          fx.pin(this.v1, this.v2, this.diceColor('pinball'), e.k);
+          break;
+        }
+        case 'laser': {
+          const v = this.viewAtSlot(e.side, e.slot);
+          if (!v) break;
+          pathWorld(e.side, e.from, this.tmpXZ);
+          v.kick(this.tmpXZ.x - v.group.position.x, this.tmpXZ.z - v.group.position.z);
+          fx.laser(this.v1.set(v.group.position.x, 0.7, v.group.position.z), this.tmpXZ.x, this.tmpXZ.z, this.diceColor('laser'));
+          break;
+        }
+        case 'swap':
+          slotWorld(e.side, e.from, this.tmpXZ);
+          slotWorld(e.side, e.to, this.tmpXZ2);
+          fx.swap(this.tmpXZ.x, this.tmpXZ.z, this.tmpXZ2.x, this.tmpXZ2.z, this.diceColor('switch'));
+          break;
+        case 'teleport': {
+          if (!this.resolveAny(e.id, this.v1)) break;
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.teleport(this.v1.x, this.v1.z, this.tmpXZ.x, this.tmpXZ.z, this.diceColor('teleport'));
+          break;
+        }
+        case 'release': {
+          pathWorld(e.to, 0, this.tmpXZ);
+          fx.release(this.tmpXZ.x, this.tmpXZ.z, e.count, this.diceColor('teleport'));
+          this.arenas[e.to].pulseGate();
+          break;
+        }
+        case 'exhaust':
+          for (const slot of e.slots) {
+            slotWorld(e.side, slot, this.tmpXZ);
+            fx.exhaust(this.tmpXZ.x, this.tmpXZ.z);
+          }
+          break;
+        case 'berserk':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.berserk(this.tmpXZ.x, this.tmpXZ.z);
+          if (e.side === 0) fx.shake(0.06);
+          break;
+        case 'barrier':
+          // 挡下技能的那一侧场地中央升起一圈护盾
+          slotWorld(e.side, 7, this.tmpXZ);
+          fx.barrier(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        case 'bounty':
+          // 标记打在对手的盘面上
+          for (const slot of e.slots) {
+            slotWorld(e.side === 0 ? 1 : 0, slot, this.tmpXZ);
+            fx.bountyMark(this.tmpXZ.x, this.tmpXZ.z);
+          }
+          break;
+        case 'bountyCollect':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.bountyCollect(this.tmpXZ.x, this.tmpXZ.z, e.value);
+          break;
+        case 'extinguish':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.extinguish(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        case 'rekindle': {
+          // 火星从燃烧的那枚（e.from）飞到被重燃的那枚（e.slot）
+          slotWorld(e.side, e.from, this.tmpXZ2);
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.rekindle(this.tmpXZ2.x, this.tmpXZ2.z, this.tmpXZ.x, this.tmpXZ.z);
+          const v = this.viewAtSlot(e.side, e.slot);
+          if (v) v.pop();
+          break;
+        }
+        case 'boulder': {
+          const v = this.viewAtSlot(e.side, e.slot);
+          if (v) v.pop();
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.boulderStart(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        }
+        case 'healField':
+          // 回复落在对手的场地上：那一侧的场地中央升起一圈绿光
+          slotWorld(e.target, 7, this.tmpXZ);
+          fx.healField(this.tmpXZ.x, this.tmpXZ.z, e.pct, e.count);
+          break;
+        case 'silence':
+          for (const slot of e.slots) {
+            slotWorld(e.side, slot, this.tmpXZ);
+            fx.silence(this.tmpXZ.x, this.tmpXZ.z);
+          }
+          break;
+        case 'royal':
+          for (const slot of e.slots) {
+            slotWorld(e.side, slot, this.tmpXZ);
+            fx.royal(this.tmpXZ.x, this.tmpXZ.z);
+          }
+          break;
+        case 'combo':
+          // 连击数飘在那一侧场地的中央
+          slotWorld(e.side, 7, this.tmpXZ);
+          fx.combo(this.tmpXZ.x, this.tmpXZ.z, e.count, e.delta);
+          break;
+        case 'nuke':
+          pathWorld(e.side, e.dist, this.tmpXZ);
+          fx.nuke(this.tmpXZ.x, this.tmpXZ.z, e.radius, e.mini, e.kills);
+          if (e.side === 0) fx.shake(e.mini ? 0.05 : 0.14);
+          break;
+        case 'bubble':
+          for (const slot of e.slots) {
+            slotWorld(e.side, slot, this.tmpXZ);
+            fx.bubblePop(this.tmpXZ.x, this.tmpXZ.z);
+          }
+          break;
+        case 'bubbleBlock':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.bubbleBlock(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        case 'mine':
+          pathWorld(e.side, e.dist, this.tmpXZ);
+          fx.mineBlast(this.tmpXZ.x, this.tmpXZ.z, e.factory, e.count);
+          if (e.side === 0 && e.factory) fx.shake(0.06);
+          break;
+        case 'typhoon':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.typhoonShift(this.tmpXZ.x, this.tmpXZ.z, e.phase);
+          break;
+        case 'shield':
+          pathWorld(e.side, e.dist, this.tmpXZ);
+          fx.shieldUp(this.tmpXZ.x, this.tmpXZ.z, e.dur);
+          break;
+        case 'shieldShock':
+          pathWorld(e.side, e.dist, this.tmpXZ);
+          fx.shieldShock(this.tmpXZ.x, this.tmpXZ.z, e.count);
+          break;
+        case 'atomHit':
+          if (!this.resolveAny(e.target, this.v2)) break;
+          fx.atomHit(this.v2.x, this.v2.y, this.v2.z);
+          break;
+        case 'rage':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.rage(this.tmpXZ.x, this.tmpXZ.z, e.level);
+          break;
+        case 'medusa':
+          // 石化落在这一侧场地中央
+          slotWorld(e.side, 7, this.tmpXZ);
+          fx.medusa(this.tmpXZ.x, this.tmpXZ.z, e.dur, e.count, e.merge);
+          break;
+        case 'tsunami':
+          pathWorld(e.side, PATH_LENGTH, this.tmpXZ);
+          fx.tsunamiStart(this.tmpXZ.x, this.tmpXZ.z);
+          break;
+        case 'tsunamiHit':
+          if (!this.resolveAny(e.target, this.v2)) break;
+          fx.tsunamiHit(this.v2.x, this.v2.y, this.v2.z);
           break;
         case 'pips': {
           const v = this.viewAtSlot(e.side, e.slot);
@@ -273,7 +524,23 @@ export class BattleView {
           }
           if (!this.resolve(e.target, this.v2)) break;
           v.kick(this.v2.x - from.x, this.v2.z - from.z);
-          fx.shot(from, e.target, this.v2, this.diceColor(e.kind));
+          if (e.kind === 'sword') {
+            // 近战：剑光直接落在目标身上
+            fx.shot(from, e.target, this.v2, this.diceColor(e.kind), 34);
+            fx.spark(this.v2.x, this.v2.y, this.v2.z, this.diceColor(e.kind), false);
+          } else if (e.kind === 'smite') {
+            fx.shot(from, e.target, this.v2, this.diceColor(e.kind), 40);
+            fx.smite(this.v2.x, this.v2.y, this.v2.z, this.diceColor(e.kind));
+            if (e.side === 0) fx.shake(0.05);
+          } else if (e.kind === 'pinball') {
+            // 弹珠的弹道由 pin 事件播放，这里不重复画
+          } else if (e.kind === 'wave') {
+            fx.shot(from, e.target, this.v2, this.diceColor(e.kind));
+            const d = b.sides[e.side].board[e.slot];
+            if (d) fx.wave(this.v2.x, this.v2.z, Math.min(WAVE_SPLASH_MAX, d.amp * WAVE_SPLASH_STEP), this.diceColor(e.kind));
+          } else {
+            fx.shot(from, e.target, this.v2, this.diceColor(e.kind));
+          }
           break;
         }
         case 'hit': {
@@ -305,10 +572,15 @@ export class BattleView {
           break;
         case 'kill': {
           const p = this.dead.get(e.id);
-          if (p) {
-            const c = e.kind === 'boss' ? FX_RED : this.color.set(ENEMY_COLOR[e.kind]);
-            fx.kill(p.x, p.y, p.z, c, e.kind === 'boss');
+          if (!p) break;
+          if (e.homeRun) {
+            fx.homeRun(p.x, p.y, p.z);
+            if (e.side === 0) fx.shake(0.08);
+            break;
           }
+          const c = e.kind === 'boss' ? FX_RED : this.color.set(ENEMY_COLOR[e.kind]);
+          fx.kill(p.x, p.y, p.z, c, e.kind === 'boss');
+          if (e.insta) fx.insta(p.x, p.y, p.z);
           break;
         }
         case 'leak': {
@@ -327,6 +599,23 @@ export class BattleView {
             slotWorld(e.side, slot, this.tmpXZ);
             fx.skill(this.tmpXZ.x, this.tmpXZ.z);
           }
+          break;
+        case 'assassinate': {
+          slotWorld(e.from, e.fromSlot, this.tmpXZ);
+          const sx = this.tmpXZ.x;
+          const sz = this.tmpXZ.z;
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.assassinate(sx, sz, this.tmpXZ.x, this.tmpXZ.z, e.delay);
+          break;
+        }
+        case 'assassinHit':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.skill(this.tmpXZ.x, this.tmpXZ.z);
+          if (e.side === 0) fx.shake(0.06);
+          break;
+        case 'assassinMiss':
+          slotWorld(e.side, e.slot, this.tmpXZ);
+          fx.fizzle(this.tmpXZ.x, this.tmpXZ.z);
           break;
         default:
           break;
@@ -371,6 +660,11 @@ export class BattleView {
 
   setMark(slot: number, state: MarkState): void {
     this.arenas[0].setMark(slot, state);
+  }
+
+  /** 剑刃的近战范围圈；slot 为 -1 时隐藏 */
+  setRange(slot: number, radius: number, color: string): void {
+    this.arenas[0].setRange(slot, radius, color);
   }
 
   clearMarks(): void {

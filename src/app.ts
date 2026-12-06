@@ -51,6 +51,7 @@ export class App {
       summon: () => this.summon(),
       power: (i) => this.power(i),
       merge: (from, to) => this.merge(from, to),
+      rekindle: (from, to) => this.rekindle(from, to),
       pause: () => this.togglePause(),
       surrender: () => this.askSurrender(),
       speed: () => this.toggleSpeed(),
@@ -118,6 +119,7 @@ export class App {
     this.view.onEvent = null;
     this.view.attach(this.battle);
     this.demoTimer = 0;
+    this.acc = 0;
   }
 
   startBattle(difficulty: Difficulty): void {
@@ -254,6 +256,12 @@ export class App {
     if (!b.merge(0, from, to)) audio.play('error', { volume: 0.6 });
   }
 
+  private rekindle(from: number, to: number): void {
+    if (!this.canAct()) return;
+    const b = this.battle as Battle;
+    if (!b.rekindle(0, from, to)) audio.play('error', { volume: 0.6 });
+  }
+
   private toggleSpeed(): void {
     this.speed = this.speed === 1 ? 2 : 1;
     this.save.setSettings({ speed: this.speed });
@@ -300,7 +308,9 @@ export class App {
     const mine = 'side' in e && e.side === 0;
     switch (e.t) {
       case 'summon':
-        if (mine) audio.play('summon');
+        if (!mine) break;
+        if (e.why === 'clone') audio.play('clone', { volume: 0.45 });
+        else audio.play('summon');
         break;
       case 'merge':
         if (mine) audio.play('merge');
@@ -319,9 +329,10 @@ export class App {
         break;
       case 'attack':
         if (!mine) break;
-        if (e.kind === 'electric') audio.play('zap', { volume: 0.3 });
-        else if (e.kind === 'ice') audio.play('freeze', { volume: 0.35 });
+        if (e.kind === 'electric' || e.kind === 'modifiedelectric') audio.play('zap', { volume: 0.3 });
+        else if (e.kind === 'ice' || e.kind === 'snowball') audio.play('freeze', { volume: 0.35 });
         else if (e.kind === 'poison') audio.play('poison', { volume: 0.35 });
+        else if (e.kind === 'smite') audio.play('boom', { volume: 0.4 });
         break;
       case 'hit':
         if (e.crit) audio.play('crit', { volume: 0.6 });
@@ -329,12 +340,115 @@ export class App {
         break;
       case 'kill':
         if (e.kind === 'boss') audio.play('boom');
+        else if (e.insta && mine) audio.play('boom', { volume: 0.35 });
+        else if (e.homeRun && mine) audio.play('crit', { volume: 0.5 });
+        break;
+      case 'arc':
+        if (mine) audio.play('zap', { volume: 0.25 });
+        break;
+      case 'snowBoom':
+        if (mine) audio.play('freeze', { volume: 0.5 });
+        break;
+      case 'amp':
+        if (mine) audio.play('amp', { volume: 0.4 });
+        break;
+      case 'pin':
+        if (mine && e.k === 0) audio.play('pin', { volume: 0.4 });
+        break;
+      case 'laser':
+        if (mine) audio.play('laser', { volume: 0.4 });
+        break;
+      case 'swap':
+        if (mine) audio.play('swap', { volume: 0.5 });
+        break;
+      case 'teleport':
+        if (mine) audio.play('teleport', { volume: 0.4 });
+        break;
+      case 'release':
+        if (mine) audio.play('teleport', { volume: 0.5, pitch: 0.8 });
+        break;
+      case 'exhaust':
+        audio.play('exhaust', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'berserk':
+        if (mine) audio.play('berserker', { volume: 0.55 });
+        break;
+      case 'barrier':
+        audio.play('barrier', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'bounty':
+        if (mine) audio.play('coin', { volume: 0.4 });
+        break;
+      case 'bountyCollect':
+        // 兑现的 SP 归打标记的一方：对手的骰子点数变化时我方入账
+        if (!mine) audio.play('coin', { volume: 0.5, pitch: 1.2 });
+        break;
+      case 'rekindle':
+        if (mine) audio.play('rekindle', { volume: 0.5 });
+        break;
+      case 'boulder':
+        audio.play('boulder', { volume: mine ? 0.5 : 0.3 });
+        break;
+      case 'healField':
+        audio.play('heal', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'silence':
+        audio.play('silence', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'royal':
+        audio.play('royal', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'combo':
+        if (mine) audio.play('combo', { volume: 0.4, pitch: 1 + Math.min(0.6, e.count * 0.02) });
+        break;
+      case 'nuke':
+        audio.play('nuke', { volume: e.mini ? (mine ? 0.45 : 0.3) : mine ? 0.7 : 0.45 });
+        break;
+      case 'bubble':
+      case 'bubbleBlock':
+        audio.play('bubblePop', { volume: mine ? 0.5 : 0.35 });
+        break;
+      case 'mine':
+        audio.play('mineBlast', { volume: e.factory ? (mine ? 0.6 : 0.4) : mine ? 0.4 : 0.25 });
+        break;
+      case 'mineMode':
+        if (mine) audio.play('click', { volume: 0.5 });
+        break;
+      case 'typhoon':
+        if (e.phase > 0) audio.play('typhoonShift', { volume: mine ? 0.45 : 0.3 });
+        break;
+      case 'shield':
+        audio.play('barrier', { volume: mine ? 0.4 : 0.25 });
+        break;
+      case 'shieldShock':
+        audio.play('zap', { volume: mine ? 0.25 : 0.15 });
+        break;
+      case 'atomHit':
+        if (mine) audio.play('zap', { volume: 0.16, pitch: 1.4 });
+        break;
+      case 'rage':
+        if (e.level > 0 && mine) audio.play('amp', { volume: 0.25, pitch: 1 + Math.min(0.5, e.level * 0.02) });
+        break;
+      case 'medusa':
+        if (e.count > 0) audio.play('freeze', { volume: mine ? 0.5 : 0.35, pitch: 0.75 });
+        break;
+      case 'tsunami':
+        audio.play('boulder', { volume: mine ? 0.45 : 0.3, pitch: 1.25 });
+        break;
+      case 'tsunamiHit':
+        if (mine) audio.play('bubblePop', { volume: 0.28, pitch: 0.7 });
         break;
       case 'spawn':
         if (e.kind === 'boss' && mine) audio.play('bossSpawn');
         break;
       case 'bossSkill':
         if (mine) audio.play(e.boss === 'silence' ? 'silence' : 'bossSkill');
+        break;
+      case 'assassinate':
+        if (mine) audio.play('bossSkill', { volume: 0.5 });
+        break;
+      case 'assassinHit':
+        if (mine) audio.play('boom', { volume: 0.5 });
         break;
       case 'meteor':
         if (mine) audio.play('meteor');
@@ -384,6 +498,17 @@ export class App {
         viewDt = dt * this.speed;
       } else if (this.paused) {
         viewDt = 0;
+      } else if (this.mode === 'menu' && b.winner === null) {
+        // 菜单背景的演示对局按 1 倍速推进（不接 HUD 与音效）
+        this.acc += dt;
+        let steps = 0;
+        while (this.acc >= SIM_DT && steps < 12) {
+          b.step(SIM_DT);
+          this.acc -= SIM_DT;
+          steps += 1;
+        }
+        if (this.acc >= SIM_DT) this.acc = 0;
+        alpha = this.acc / SIM_DT;
       }
       if (this.mode === 'battle' && b.winner !== null) {
         this.endTimer += dt;
