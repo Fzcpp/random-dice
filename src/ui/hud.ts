@@ -3,6 +3,7 @@ import { audio } from '../audio';
 import { BERSERK_WAVE, DEATH_WAVE, HEARTS, MAX_PIPS, NUKE_RADIUS, SUDDEN_DEATH_AFTER, TYPHOON_PHASE_DIV } from '../core/balance';
 import { DICE, RARITY_COLOR, RARITY_NAME, diceDps } from '../core/diceData';
 import { BOSSES, DIFFICULTY_NAME } from '../core/enemyData';
+import { SIDE_HEX, STATUS_HEX } from '../core/palette';
 import { BIG_ATOM_SPEED, traitOf } from '../core/traitData';
 import type { DiceId, Difficulty } from '../core/types';
 import type { Battle, BattleEvent, Die, Enemy } from '../game/Battle';
@@ -11,6 +12,7 @@ import { BattleView } from '../render/battleView';
 import type { Insets } from '../render/stage';
 import { clear, fmt, fmtTime, h, pct, setClass, setText } from './dom';
 import { glyphImg } from './glyphs';
+import { ICON_COLOR, IconName, iconImg } from './icons';
 import { STAT_LABEL, statText } from './statText';
 
 export interface HudActions {
@@ -31,6 +33,15 @@ interface PowerBtn {
   lv: HTMLElement;
   cost: HTMLElement;
 }
+
+/** 骰子状态行前缀 → 状态图标（ART.md 6.2） */
+const STATE_ICON: { key: string; icon: IconName }[] = [
+  { key: '噤声', icon: 'cross' },
+  { key: '泡泡', icon: 'droplet' },
+  { key: '沙云', icon: 'cloud' },
+  { key: '狂怒', icon: 'fire' },
+  { key: '护盾', icon: 'shield' },
+];
 
 const SKILL_TEXT: Record<string, string> = {
   snake: '蛇召唤了小怪',
@@ -63,6 +74,7 @@ export class Hud {
   private readonly meTime: HTMLElement;
   private readonly oppWave: HTMLElement;
   private readonly speedBtn: HTMLButtonElement;
+  private readonly speedLabel: HTMLElement;
   private readonly waveBar: HTMLElement;
   private readonly bossBox: HTMLElement;
   private readonly bossName: HTMLElement;
@@ -99,26 +111,30 @@ export class Hud {
     // —— 顶栏 ——
     this.topbar = h('div', 'topbar');
     const me = h('div', 'tb-side me');
-    me.append(h('span', 'tb-label', '我方'));
+    me.append(h('span', 'tb-label me', '我方'));
     me.append(this.makeHearts(this.meHearts));
-    this.meWave = h('span', 'tb-wave', '');
+    this.meWave = h('span', 'tb-wave-text', '');
     this.meTime = h('span', 'tb-time', '');
-    me.append(this.meWave, this.meTime);
+    me.append(this.waveBox(this.meWave, SIDE_HEX[0]), this.meTime);
 
     const center = h('div', 'tb-center');
     this.bossBox = h('div', 'bossbar hidden');
-    this.bossName = h('div', 'bossbar-name', '');
+    this.bossName = h('span', 'boss-name-text', '');
+    const bossNameBox = h('div', 'bossbar-name');
+    bossNameBox.append(iconImg('boss', STATUS_HEX.danger, 15, 'icon'), this.bossName);
     const bossBar = h('div', 'bar');
     this.bossFill = h('i');
     bossBar.append(this.bossFill);
     this.bossDesc = h('div', 'bossbar-desc', '');
-    this.bossBox.append(this.bossName, bossBar, this.bossDesc);
+    this.bossBox.append(bossNameBox, bossBar, this.bossDesc);
     center.append(this.bossBox);
 
     const opp = h('div', 'tb-side opp');
-    this.oppWave = h('span', 'tb-wave', '');
-    opp.append(this.oppWave, this.makeHearts(this.oppHearts), h('span', 'tb-label', '对手'));
-    this.speedBtn = h('button', 'icon-btn', '1×');
+    this.oppWave = h('span', 'tb-wave-text', '');
+    opp.append(this.waveBox(this.oppWave, SIDE_HEX[1]), this.makeHearts(this.oppHearts), h('span', 'tb-label opp', '对手'));
+    this.speedBtn = h('button', 'icon-btn');
+    this.speedLabel = h('span', '', '1×');
+    this.speedBtn.append(iconImg('speed', SIDE_HEX[0], 15, 'icon'), this.speedLabel);
     this.speedBtn.title = '游戏速度';
     this.speedBtn.addEventListener('click', () => {
       this.speedBtn.blur();
@@ -149,17 +165,21 @@ export class Hud {
     oppTitle.append(this.oppDiff);
     const row1 = h('div', 'kv');
     this.oppSp = h('b', '', '');
-    row1.append(h('span', '', 'SP'), this.oppSp);
+    const oppSpLabel = h('span', 'op-label');
+    oppSpLabel.append(iconImg('sp', SIDE_HEX[1], 14, 'icon'));
+    row1.append(oppSpLabel, this.oppSp);
     const row2 = h('div', 'kv');
     this.oppWave2 = h('b', '', '');
     row2.append(h('span', '', '波次'), this.oppWave2);
     this.oppDeck = h('div', 'opp-deck');
     this.oppBoss = h('div', 'opp-boss hidden');
     this.oppBossName = h('span', 'name', '');
+    const oppBossNameBox = h('div', 'opp-boss-name');
+    oppBossNameBox.append(iconImg('boss', STATUS_HEX.danger, 13, 'icon'), this.oppBossName);
     const oppBossBar = h('div', 'bar');
     this.oppBossFill = h('i');
     oppBossBar.append(this.oppBossFill);
-    this.oppBoss.append(this.oppBossName, oppBossBar);
+    this.oppBoss.append(oppBossNameBox, oppBossBar);
     this.logBox = h('ul', 'log');
     this.leftPanel.append(oppTitle, row1, row2, this.oppDeck, this.oppBoss, h('div', 'panel-title small', '战况'), this.logBox);
 
@@ -189,7 +209,11 @@ export class Hud {
     const spBox = h('div', 'sp-box');
     this.sp = h('b', '', '0');
     this.spGain = h('span', 'sp-gain', '');
-    spBox.append(h('span', 'sp-label', 'SP'), this.sp, this.spGain);
+    const spLabel = h('span', 'sp-label');
+    const spIcon = iconImg('sp', SIDE_HEX[0], 16, 'icon');
+    spIcon.alt = 'SP';
+    spLabel.append(spIcon);
+    spBox.append(spLabel, this.sp, this.spGain);
     this.summonBtn = h('button', 'btn summon');
     this.summonCost = h('b', '', '');
     const summonKey = h('kbd', '', '空格');
@@ -219,7 +243,8 @@ export class Hud {
   private makeHearts(items: HTMLElement[]): HTMLElement {
     const box = h('span', 'hearts');
     for (let i = 0; i < HEARTS; i++) {
-      const it = h('i', 'heart', '♥');
+      const it = h('i', 'heart');
+      it.append(iconImg('heart', STATUS_HEX.danger, 19, 'icon'));
       items.push(it);
       box.append(it);
     }
@@ -228,6 +253,22 @@ export class Hud {
 
   private setHearts(items: HTMLElement[], n: number): void {
     for (let i = 0; i < items.length; i++) setClass(items[i], 'off', i >= n);
+  }
+
+  /** 波次：图标 + 文本 */
+  private waveBox(text: HTMLElement, color: string): HTMLElement {
+    const box = h('span', 'tb-wave');
+    box.append(iconImg('wave', color, 15, 'icon'), text);
+    return box;
+  }
+
+  /** 数值变化时滚动 0.25 秒（CSS .roll） */
+  private setRolling(el: HTMLElement, text: string): void {
+    if (el.textContent === text) return;
+    el.textContent = text;
+    el.classList.remove('roll');
+    void el.offsetWidth;
+    el.classList.add('roll');
   }
 
   // ———————————————————————— 生命周期 ————————————————————————
@@ -247,7 +288,7 @@ export class Hud {
     this.powerBtns = [];
     this.oppChips = [];
     setText(this.oppDiff, DIFFICULTY_NAME[difficulty]);
-    setText(this.speedBtn, speed + '×');
+    setText(this.speedLabel, speed + '×');
 
     const me = battle.sides[0];
     me.deck.forEach((id, i) => {
@@ -293,7 +334,7 @@ export class Hud {
   }
 
   setSpeed(speed: number): void {
-    setText(this.speedBtn, speed + '×');
+    setText(this.speedLabel, speed + '×');
   }
 
   private reportInsets(): void {
@@ -330,10 +371,10 @@ export class Hud {
 
     this.setHearts(this.meHearts, me.hearts);
     this.setHearts(this.oppHearts, opp.hearts);
-    setText(this.sp, fmt(me.sp));
+    this.setRolling(this.sp, fmt(me.sp));
 
     const cost = b.summonCost(0);
-    setText(this.summonCost, fmt(cost));
+    this.setRolling(this.summonCost, fmt(cost));
     const can = b.canSummon(0);
     if (this.summonBtn.disabled === can) this.summonBtn.disabled = !can;
     setClass(this.summonBtn, 'full', b.emptySlots(0) === 0);
@@ -521,7 +562,17 @@ export class Hud {
     }
     if (d.pips >= MAX_PIPS) states.push('已满 7 点');
     if (d.type === 'sword' && slotPathReach(slot) > b.statOf(0, 'sword', 'range')) states.push('位置太靠里：打不到路径');
-    if (states.length) this.inspector.append(h('div', 'ins-state', states.join('　')));
+    if (states.length) {
+      const box = h('div', 'ins-state');
+      for (let i = 0; i < states.length; i++) {
+        const text = states[i];
+        if (i > 0) box.append(document.createTextNode('　'));
+        const icon = STATE_ICON.find((s) => text.startsWith(s.key));
+        if (icon) box.append(iconImg(icon.icon, ICON_COLOR[icon.icon], 13, 'icon'));
+        box.append(document.createTextNode(text));
+      }
+      this.inspector.append(box);
+    }
   }
 
   // ———————————————————————— 提示 ————————————————————————

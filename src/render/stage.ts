@@ -13,7 +13,7 @@ const ELEVATION = (55 * Math.PI) / 180;
 const FOV = 30;
 /** 安全区四周再留一圈边距，避免棋盘贴到 HUD 边缘 */
 const SAFE_PAD = 14;
-const BG = 0x0b0e17;
+const BG = 0x070a18;
 
 function fitPoints(): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
@@ -66,7 +66,7 @@ export class Stage {
     this.scene.background = new THREE.Color(BG);
     this.scene.fog = new THREE.Fog(BG, 40, 80);
 
-    const hemi = new THREE.HemisphereLight(0xcfd8ff, 0x1c1830, 1.2);
+    const hemi = new THREE.HemisphereLight(0xcfd8ff, 0x141833, 1.0);
     this.scene.add(hemi);
 
     const key = new THREE.DirectionalLight(0xfff1dc, 2.2);
@@ -84,7 +84,7 @@ export class Stage {
     key.shadow.normalBias = 0.03;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x8f7bff, 0.8);
+    const rim = new THREE.DirectionalLight(0x8f7bff, 1.1);
     rim.position.set(8, 6, -10);
     this.scene.add(rim);
 

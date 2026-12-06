@@ -1,0 +1,24 @@
+{
+  "requests": [
+    {
+      "prompt": "Full-bleed 3D game render, three-quarter top-down camera, of a fantasy dice-defense board game in mid-battle. In the center a 5 by 3 grid of rounded dice sits on a raised board; each die has its own body color, glowing pips on the top face, a small emblem on the front face, and metal or crystal trim. A glowing rune track loops around the board and passes through a stone gate. Small low-poly monsters walk the track: a round green slime, a slim fast yellow creature, a heavy armored blue brute and a translucent ghost. A large boss creature with a glowing core stands at the gate. The dice attack: a fire burst with splash, ice shards, a lightning arc, a green poison cloud, and a golden beam from a legendary die. Strong readable silhouettes, crisp faceted geometry, soft shadows. Style: dark low-poly arcane fantasy — deep navy-black obsidian board, purple magic light, cyan highlights, gold on the legendary die, matte faceted surfaces with thin emissive rune lines, moody but clearly readable.",
+      "aspect_ratio": "16:9",
+      "output_file": "art-a-obsidian"
+    },
+    {
+      "prompt": "Full-bleed 3D game render, three-quarter top-down camera, of a fantasy dice-defense board game in mid-battle. In the center a 5 by 3 grid of rounded dice sits on a raised board; each die has its own body color, glowing pips on the top face, a small emblem on the front face, and metal or crystal trim. A glowing rune track loops around the board and passes through a stone gate. Small low-poly monsters walk the track: a round green slime, a slim fast yellow creature, a heavy armored blue brute and a translucent ghost. A large boss creature with a glowing core stands at the gate. The dice attack: a fire burst with splash, ice shards, a lightning arc, a green poison cloud, and a golden beam from a legendary die. Strong readable silhouettes, crisp faceted geometry, soft shadows. Style: brighter neon arcade low-poly — dark indigo surfaces wrapped in saturated magenta, cyan, electric yellow and lime emissive edges, glowing outlines, soft bloom, strong rim light on dice and monsters, energetic arcade mood.",
+      "aspect_ratio": "16:9",
+      "output_file": "art-b-neon"
+    },
+    {
+      "prompt": "Full-bleed 3D game render, three-quarter top-down camera, of a fantasy dice-defense board game in mid-battle. In the center a 5 by 3 grid of rounded dice sits on a raised board; each die has its own body color, glowing pips on the top face, a small emblem on the front face, and metal or crystal trim. A glowing rune track loops around the board and passes through a stone gate. Small low-poly monsters walk the track: a round green slime, a slim fast yellow creature, a heavy armored blue brute and a translucent ghost. A large boss creature with a glowing core stands at the gate. The dice attack: a fire burst with splash, ice shards, a lightning arc, a green poison cloud, and a golden beam from a legendary die. Strong readable silhouettes, crisp faceted geometry, soft shadows. Style: chunky voxel toy art — everything built from small cubes: voxel dice with square pips, voxel monsters with big eyes, a voxel boss and a stepped voxel track; bright candy colors on a warm light tabletop, playful and cute, clean hard voxel edges.",
+      "aspect_ratio": "16:9",
+      "output_file": "art-c-voxel"
+    },
+    {
+      "prompt": "Full-bleed 3D game render, three-quarter top-down camera, of a fantasy dice-defense board game in mid-battle. In the center a 5 by 3 grid of rounded dice sits on a raised board; each die has its own body color, glowing pips on the top face, a small emblem on the front face, and metal or crystal trim. A glowing rune track loops around the board and passes through a stone gate. Small low-poly monsters walk the track: a round green slime, a slim fast yellow creature, a heavy armored blue brute and a translucent ghost. A large boss creature with a glowing core stands at the gate. The dice attack: a fire burst with splash, ice shards, a lightning arc, a green poison cloud, and a golden beam from a legendary die. Strong readable silhouettes, crisp faceted geometry, soft shadows. Style: handcrafted clay and papercraft diorama — soft rounded matte clay dice and creatures with finger-pressed facets, layered cut-paper terrain and track, warm key light, soft contact shadows on a deep teal backdrop, cozy tabletop miniature feeling.",
+      "aspect_ratio": "16:9",
+      "output_file": "art-d-clay"
+    }
+  ]
+}

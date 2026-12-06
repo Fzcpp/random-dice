@@ -9,14 +9,6 @@ export const ENEMY_NAME: Record<EnemyKind, string> = {
   ghost: '幽灵',
 };
 
-export const ENEMY_COLOR: Record<EnemyKind, string> = {
-  common: '#ff8a5c',
-  speed: '#ffd166',
-  big: '#c97bff',
-  boss: '#ff5d6c',
-  ghost: '#9fe8ff',
-};
-
 export const BOSSES: Record<BossId, BossDef> = {
   snake: {
     id: 'snake', name: '蛇', firstCast: 2, cooldown: 10,

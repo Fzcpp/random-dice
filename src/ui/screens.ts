@@ -3,11 +3,13 @@ import { audio } from '../audio';
 import { MAX_CLASS } from '../core/classData';
 import { DICE, DICE_ORDER, RARITY_COLOR, RARITY_NAME, ROLE_NAME, stat } from '../core/diceData';
 import { AI_PROFILES, BOSSES, BOSS_ORDER, DIFFICULTY_NAME, PRESET_DECKS } from '../core/enemyData';
+import { BASE_HEX, SIDE_HEX } from '../core/palette';
 import { traitOf } from '../core/traitData';
 import type { DiceId, Difficulty } from '../core/types';
 import { ACHIEVEMENTS, CHEST_WINS, DECK_SIZE, Reward, SaveStore } from '../save';
 import { clear, fmt, fmtTime, h } from './dom';
 import { glyphImg } from './glyphs';
+import { IconName, iconImg } from './icons';
 import type { Insets } from '../render/stage';
 import { STAT_LABEL, statText } from './statText';
 
@@ -79,8 +81,10 @@ export class Screens {
 
   // ———————————————————————— 基础 ————————————————————————
 
-  private button(text: string, cls: string, onClick: () => void): HTMLButtonElement {
-    const b = h('button', 'btn ' + cls, text);
+  private button(text: string, cls: string, onClick: () => void, icon?: IconName): HTMLButtonElement {
+    const b = h('button', 'btn ' + cls);
+    if (icon) b.append(iconImg(icon, SIDE_HEX[0], 16, 'icon'));
+    b.append(h('span', '', text));
     b.addEventListener('click', () => {
       audio.unlock();
       audio.play('click');
@@ -92,6 +96,7 @@ export class Screens {
   private diceChip(id: DiceId): HTMLElement {
     const chip = h('span', 'chip');
     chip.style.setProperty('--dice', DICE[id].color);
+    chip.style.setProperty('--rar', RARITY_COLOR[DICE[id].rarity]);
     chip.append(glyphImg(id, DICE[id].color, 'glyph'), h('span', '', DICE[id].name));
     return chip;
   }
@@ -171,7 +176,7 @@ export class Screens {
       this.button('卡组', '', () => this.show('deck')),
       this.button('图鉴', '', () => this.show('collection')),
       this.button('玩法说明', '', () => this.show('help')),
-      this.button('设置', '', () => this.show('settings')),
+      this.button('设置', '', () => this.show('settings'), 'settings'),
     );
     if (this.host.embedded) nav.append(this.button('退出', 'ghost', () => this.host.exit()));
 
@@ -210,7 +215,7 @@ export class Screens {
     row.append(h('span', '', '当前卡组'));
     for (const id of this.host.save.deck()) row.append(this.diceChip(id));
     row.append(this.button('编辑卡组', 'small', () => this.show('deck')));
-    panel.append(grid, row, this.button('返回', 'ghost', () => this.show('menu')));
+    panel.append(grid, row, this.button('返回', 'ghost', () => this.show('menu'), 'back'));
     el.append(panel);
     return el;
   }
@@ -236,6 +241,7 @@ export class Screens {
         const slot = h('button', 'deck-slot' + (id ? '' : ' empty'));
         if (id) {
           slot.style.setProperty('--dice', DICE[id].color);
+          slot.style.setProperty('--rar', RARITY_COLOR[DICE[id].rarity]);
           slot.title = '点击移出';
           slot.append(glyphImg(id, DICE[id].color, 'glyph'), h('span', '', DICE[id].name), h('i', 'x', '×'));
           slot.addEventListener('click', () => {
@@ -254,9 +260,10 @@ export class Screens {
         const inDeck = this.deckDraft.includes(id);
         const tile = h('button', 'dice-tile' + (inDeck ? ' in' : '') + (unlocked ? '' : ' locked'));
         tile.style.setProperty('--dice', def.color);
+      tile.style.setProperty('--rar', RARITY_COLOR[def.rarity]);
         tile.title = unlocked ? def.desc : '未解锁：去图鉴里用碎片解锁';
         tile.append(
-          glyphImg(id, unlocked ? def.color : '#5a6078', 'glyph'),
+          glyphImg(id, unlocked ? def.color : BASE_HEX.muted, 'glyph'),
           h('span', 't-name', def.name),
           h('span', 't-rar', unlocked ? RARITY_NAME[def.rarity] : '未解锁'),
         );
@@ -306,7 +313,7 @@ export class Screens {
       b.title = p.desc + (ok ? '' : '（含未解锁的骰子）');
       presets.append(b);
     }
-    panel.append(slots, status, presets, grid, this.button('返回', 'ghost', () => this.show('menu')));
+    panel.append(slots, status, presets, grid, this.button('返回', 'ghost', () => this.show('menu'), 'back'));
     el.append(panel);
     return el;
   }
@@ -332,7 +339,7 @@ export class Screens {
     if (this.tab === 'dice') panel.append(this.buildDiceTab());
     else if (this.tab === 'boss') panel.append(this.buildBossTab());
     else panel.append(this.buildAchTab());
-    panel.append(this.button('返回', 'ghost', () => this.show('menu')));
+    panel.append(this.button('返回', 'ghost', () => this.show('menu'), 'back'));
     el.append(panel);
     return el;
   }
@@ -346,8 +353,9 @@ export class Screens {
       const unlocked = save.isUnlocked(id);
       const tile = h('button', 'dice-tile' + (this.selected === id ? ' sel' : '') + (unlocked ? '' : ' locked'));
       tile.style.setProperty('--dice', def.color);
+      tile.style.setProperty('--rar', RARITY_COLOR[def.rarity]);
       tile.append(
-        glyphImg(id, unlocked ? def.color : '#5a6078', 'glyph'),
+        glyphImg(id, unlocked ? def.color : BASE_HEX.muted, 'glyph'),
         h('span', 't-name', def.name),
         h('span', 't-rar', unlocked ? save.classOf(id) + ' 阶' : '未解锁'),
       );
@@ -542,7 +550,7 @@ export class Screens {
         });
       }),
     );
-    panel.append(danger, this.button('返回', 'ghost', () => this.show('menu')));
+    panel.append(danger, this.button('返回', 'ghost', () => this.show('menu'), 'back'));
     el.append(panel);
     return el;
   }
@@ -566,7 +574,7 @@ export class Screens {
     sec('波次', '第 7 波起是死亡波：敌人更快更硬；第 10 波起首领狂暴；第 20 波之后进入终局，双方每 30 秒各失去 1 心。');
     sec('传说骰子', '护盾在最前面的怪物前方立起光幕，挡住后面的怪物；原子绕骰子旋转，碰到怪物按其当前生命造成伤害；狂怒暴击时叠层，层数越高伤害越高，击杀后清零；美杜莎在召唤与合成时石化全场怪物；海啸从路径终点卷向入口，撞退并伤害怪物。');
     sec('养成', '对局结算获得金币与碎片，在图鉴里解锁和升级骰子；每 3 场胜利开一个宝箱。');
-    panel.append(body, this.button('返回', 'ghost', () => this.show('menu')));
+    panel.append(body, this.button('返回', 'ghost', () => this.show('menu'), 'back'));
     el.append(panel);
     return el;
   }
@@ -642,7 +650,7 @@ export class Screens {
     panel.append(reward);
 
     const nav = h('div', 'result-nav');
-    nav.append(this.button('再来一局', 'primary', () => this.host.again()), this.button('返回主菜单', '', () => this.host.toMenu()));
+    nav.append(this.button('再来一局', 'primary', () => this.host.again()), this.button('返回主菜单', '', () => this.host.toMenu(), 'back'));
     panel.append(nav);
     el.append(panel);
     return el;
@@ -691,7 +699,7 @@ export class Screens {
       h('h2', '', '已暂停'),
       this.button('继续', 'primary', () => this.host.resume()),
       this.button('投降', 'danger', () => this.host.surrender()),
-      this.button('返回主菜单', '', () => this.host.toMenu()),
+      this.button('返回主菜单', '', () => this.host.toMenu(), 'back'),
     );
     if (this.host.embedded) box.append(this.button('退出到游戏列表', 'ghost', () => this.host.exit()));
   }

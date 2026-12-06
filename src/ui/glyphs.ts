@@ -16,7 +16,8 @@ function circ(x: number, y: number, r: number): Path2D {
 }
 
 function line(c: Ctx, x1: number, y1: number, x2: number, y2: number, w = 8): void {
-  c.lineWidth = w;
+  // 线宽统一在 8–9 之间（ART.md 6.2），细部不得比主轮廓更弱
+  c.lineWidth = w < 8 ? 8 : w > 9 ? 9 : w;
   c.beginPath();
   c.moveTo(x1, y1);
   c.lineTo(x2, y2);
@@ -85,7 +86,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
     dot(c, 50, 74, 5);
   },
   lock(c) {
-    c.lineWidth = 10;
+    c.lineWidth = 9;
     c.stroke(P('M33 46 V32 A17 17 0 0 1 67 32 V46'));
     const p = P('M28 44 H72 A6 6 0 0 1 78 50 V84 A6 6 0 0 1 72 90 H28 A6 6 0 0 1 22 84 V50 A6 6 0 0 1 28 44 Z');
     p.addPath(circ(50, 62, 7));
@@ -95,7 +96,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   mine(c) {
     c.lineWidth = 9;
     c.stroke(P('M22 84 L66 34'));
-    c.lineWidth = 11;
+    c.lineWidth = 9;
     c.stroke(P('M28 26 C48 12 74 18 86 42'));
     c.fill(P('M62 60 L82 66 L74 88 L54 80 Z'));
   },
@@ -119,7 +120,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   crack(c) {
     c.lineWidth = 9;
     c.stroke(P('M52 6 L42 32 L62 46 L40 62 L56 78 L48 94'));
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(P('M42 32 L22 38'));
     c.stroke(P('M62 46 L82 38'));
     c.stroke(P('M40 62 L20 72'));
@@ -202,14 +203,14 @@ const GLYPHS: Record<DiceId, Glyph> = {
     dot(c, 50, 40, 6);
   },
   summoner(c) {
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.beginPath();
     c.arc(50, 50, 38, 0, TAU);
     c.stroke();
     c.fill(P('M50 16 L59 41 L84 50 L59 59 L50 84 L41 59 L16 50 L41 41 Z'));
   },
   assassin(c) {
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.beginPath();
     c.arc(50, 50, 27, 0, TAU);
     c.stroke();
@@ -260,12 +261,12 @@ const GLYPHS: Record<DiceId, Glyph> = {
     c.stroke(P('M50 94 V56'));
     c.stroke(P('M50 56 L26 20'));
     c.stroke(P('M50 56 L74 20'));
-    c.lineWidth = 5;
+    c.lineWidth = 8;
     c.stroke(P('M26 20 Q50 44 74 20'));
     dot(c, 50, 34, 9);
   },
   randomgrowth(c) {
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(P('M78 36 A32 32 0 1 0 82 58'));
     c.fill(P('M78 12 L82 40 L56 34 Z'));
     c.fill(P('M50 76 C36 76 28 68 28 56 C42 56 50 64 50 76 Z'));
@@ -281,9 +282,9 @@ const GLYPHS: Record<DiceId, Glyph> = {
     line(c, 16, 84, 46, 54, 9);
     line(c, 44, 56, 80, 20, 24);
     dot(c, 14, 86, 6.5);
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(circ(32, 30, 13));
-    c.lineWidth = 4;
+    c.lineWidth = 8;
     c.stroke(P('M24 22 Q35 30 26 40'));
   },
   hell(c) {
@@ -304,9 +305,9 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   modifiedelectric(c) {
     c.fill(P('M58 6 L22 52 H44 L36 94 L78 44 H54 Z'));
-    c.lineWidth = 6;
+    c.lineWidth = 8;
     c.stroke(circ(77, 76, 13));
-    c.lineWidth = 5;
+    c.lineWidth = 8;
     c.stroke(P('M71 76 H83 M77 70 V82'));
   },
   crackedgrowth(c) {
@@ -314,7 +315,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
     c.stroke(P('M50 92 V52'));
     c.fill(P('M50 60 C30 60 18 48 18 30 C38 30 50 42 50 60 Z'));
     c.fill(P('M50 48 C50 30 62 16 82 16 C82 36 70 48 50 48 Z'));
-    c.lineWidth = 6;
+    c.lineWidth = 8;
     c.stroke(P('M60 94 L72 82 L64 72 L76 62'));
   },
   snowball(c) {
@@ -369,7 +370,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   teleport(c) {
     // 三圈自上而下收束的椭圆环 + 底部一个点
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     for (const [rx, ry, y] of [[38, 15, 26], [26, 10, 50], [14, 6, 72]] as const) {
       c.beginPath();
       c.ellipse(50, y, rx, ry, 0, 0, TAU);
@@ -420,7 +421,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   barrier(c) {
     // 外圈护盾环 + 环内一面实心盾
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(circ(50, 50, 43));
     c.fill(P('M50 23 L73 31 V50 C73 64 63 73 50 78 C37 73 27 64 27 50 V31 Z'));
   },
@@ -459,7 +460,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   healing(c) {
     // 圆环 + 环内一个粗十字
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(circ(50, 50, 41));
     c.fill(P('M40 22 H60 V40 H78 V60 H60 V78 H40 V60 H22 V40 H40 Z'));
   },
@@ -479,7 +480,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   combo(c) {
     // 三道上扬的 V 形箭（连击层数）
-    c.lineWidth = 10;
+    c.lineWidth = 9;
     c.stroke(P('M14 44 L50 14 L86 44'));
     c.stroke(P('M14 68 L50 38 L86 68'));
     c.stroke(P('M14 92 L50 62 L86 92'));
@@ -497,7 +498,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
     c.lineWidth = 9;
     c.stroke(P('M6 32 Q20 18 34 32 T62 32'));
     c.stroke(P('M6 68 Q20 54 34 68 T62 68'));
-    c.lineWidth = 10;
+    c.lineWidth = 9;
     c.stroke(P('M66 22 L90 50 L66 78'));
   },
   nuclear(c) {
@@ -511,7 +512,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
     dot(c, 50, 58, 20);
     c.lineWidth = 9;
     c.stroke(P('M50 58 L79 75 M50 58 L50 92 M50 58 L21 75 M50 58 L21 41 M50 58 L79 41'));
-    c.lineWidth = 7;
+    c.lineWidth = 8;
     c.stroke(P('M50 38 C56 26 66 20 76 18'));
     dot(c, 80, 15, 7);
   },
@@ -549,7 +550,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   atomic(c) {
     // 原子核 + 两条交叉的椭圆轨道
     dot(c, 50, 50, 10);
-    c.lineWidth = 6;
+    c.lineWidth = 8;
     for (const rot of [-0.6, 0.6]) {
       c.beginPath();
       c.ellipse(50, 50, 44, 17, rot, 0, TAU);
@@ -558,7 +559,7 @@ const GLYPHS: Record<DiceId, Glyph> = {
   },
   rage(c) {
     // 愤怒纹：四道弯钩围成十字（漫画里的怒气符号）
-    c.lineWidth = 10;
+    c.lineWidth = 9;
     c.stroke(P('M20 20 C36 20 46 30 46 46'));
     c.stroke(P('M80 20 C64 20 54 30 54 46'));
     c.stroke(P('M20 80 C36 80 46 70 46 54'));

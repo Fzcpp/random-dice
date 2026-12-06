@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PATH_LENGTH, SIM_DT, WAVE_SPLASH_MAX, WAVE_SPLASH_STEP } from '../core/balance';
 import { DICE } from '../core/diceData';
-import { ENEMY_COLOR } from '../core/enemyData';
+import { ENEMY_HEX } from '../core/palette';
 import type { DiceId, EnemyKind, Side } from '../core/types';
 import type { Battle, BattleEvent } from '../game/Battle';
 import { ArenaView, MarkState } from './arenaView';
@@ -578,7 +578,7 @@ export class BattleView {
             if (e.side === 0) fx.shake(0.08);
             break;
           }
-          const c = e.kind === 'boss' ? FX_RED : this.color.set(ENEMY_COLOR[e.kind]);
+          const c = e.kind === 'boss' ? FX_RED : this.color.set(ENEMY_HEX.body);
           fx.kill(p.x, p.y, p.z, c, e.kind === 'boss');
           if (e.insta) fx.insta(p.x, p.y, p.z);
           break;
@@ -590,7 +590,7 @@ export class BattleView {
             pathWorld(e.side, 0, this.tmpXZ);
             fx.leak(this.tmpXZ.x, this.tmpXZ.z);
           }
-          this.arenas[e.side].pulseGate(0xff5d6c);
+          this.arenas[e.side].pulseGate(FX_RED.getHex());
           if (e.side === 0) fx.shake(0.1 + 0.08 * e.cost);
           break;
         }

@@ -49,8 +49,10 @@ export interface DiceDef {
   desc: string;
   /** 起始阶级：普通 1、稀有 3、独特 5、传说 7 */
   startClass: number;
-  /** 界面主色 */
+  /** 界面主色：发光色 */
   color: string;
+  /** 骰胚哑光色：与发光色同色相 */
+  body: string;
   stats: Record<string, StatLine>;
 }
 

@@ -51,6 +51,7 @@ Fzcpp/random-dice 是《Random Dice: PvP Defense》的非官方、非商业低�
 - assets/models/previews/*.png 是导出预览图，用于检查模型。
 - assets/scripts/*.py：生成 .forma 源文件、批量导出、检查 GLB。
 - 音效全部用 WebAudio 合成，不引入外部音频文件。
+- 美术总纲 `ART.md`（v2.0 草案，待确认）：方向、色板、造型语言、资产清单与排期。确认后按它一次性重做全部美术资产，届时本文的美术描述与 `DESIGN.md` 11.1–11.4 以 `ART.md` 为准。
 
 ## 验证方式
 

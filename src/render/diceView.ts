@@ -1,235 +1,104 @@
-// 骰子的 3D 表现：forma 导出的圆角骰胚 + 运行时绘制的点数顶面、徽记正面与稀有度描边。
+// 骰子的 3D 表现：forma 导出的四个稀有度骰胚 + 运行时绘制的点数顶面、徽记正面、
+// 稀有度底光与状态环（ART.md 3.1）。
 import * as THREE from 'three';
 import { GRAVITY_DELAY, METEOR_DELAY } from '../core/balance';
-import { DICE, RARITY_COLOR } from '../core/diceData';
+import { DICE } from '../core/diceData';
+import { GLOW_LEVEL, RARITY_HEX, STATUS_HEX } from '../core/palette';
 import type { DiceId, Rarity, Side } from '../core/types';
-import { drawGlyph } from '../ui/glyphs';
+import type { IconName } from '../ui/icons';
 import { Assets } from './assets';
+import { glowTexture } from './arenaView';
+import { frontFace, statusIconTexture, topFace } from './diceFace';
 import { WorldXZ, slotWorld } from './layout';
 
-const TEX = 128;
 const TAU = Math.PI * 2;
-const IVORY = '#f2e9d8';
-const INK = '#1a1f33';
 const GRAY = new THREE.Color(0x4a4f5e);
-const HACK = new THREE.Color(0xc23bff);
 const tmpXZ: WorldXZ = { x: 0, z: 0, angle: 0 };
+
+function hex(c: string): number {
+  return parseInt(c.slice(1), 16);
+}
+
+const NO_STATUS: DieStatus = {
+  silence: 0,
+  hacked: false,
+  gravity: 0,
+  meteor: 0,
+  exhaust: 0,
+  stored: 0,
+  berserk: 0,
+  barriers: 0,
+  marks: 0,
+  dormant: false,
+  active: false,
+  ember: 0,
+  timeDown: 0,
+  bubbles: 0,
+  phase: 0,
+};
 
 type Ctx = CanvasRenderingContext2D;
 
-function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
+// 骰面贴图（点数、徽记、状态图标）在 diceFace.ts 里生成。
 
-function mix(a: string, b: string, t: number): string {
-  const [r1, g1, b1] = hexToRgb(a);
-  const [r2, g2, b2] = hexToRgb(b);
-  const f = (x: number, y: number): number => Math.round(x + (y - x) * t);
-  return 'rgb(' + f(r1, r2) + ', ' + f(g1, g2) + ', ' + f(b1, b2) + ')';
-}
-
-function roundRect(c: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.lineTo(x + w - r, y);
-  c.quadraticCurveTo(x + w, y, x + w, y + r);
-  c.lineTo(x + w, y + h - r);
-  c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  c.lineTo(x + r, y + h);
-  c.quadraticCurveTo(x, y + h, x, y + h - r);
-  c.lineTo(x, y + r);
-  c.quadraticCurveTo(x, y, x + r, y);
-  c.closePath();
-}
-
-function makeTexture(cv: HTMLCanvasElement): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-const PIP_LAYOUT: Record<number, [number, number][]> = {
-  1: [[64, 64]],
-  2: [[32, 32], [96, 96]],
-  3: [[32, 32], [64, 64], [96, 96]],
-  4: [[32, 32], [96, 32], [32, 96], [96, 96]],
-  5: [[32, 32], [96, 32], [64, 64], [32, 96], [96, 96]],
-  6: [[32, 28], [96, 28], [32, 64], [96, 64], [32, 100], [96, 100]],
-  7: [[32, 28], [96, 28], [32, 64], [96, 64], [32, 100], [96, 100], [64, 64]],
-};
-
-const topCache = new Map<string, THREE.CanvasTexture>();
-const frontCache = new Map<DiceId, THREE.CanvasTexture>();
-const iconCache = new Map<string, THREE.CanvasTexture>();
-
-/** 顶面：象牙色底板（带一点类型色）+ 深色圆点 */
-function topTexture(pips: number, color: string): THREE.CanvasTexture {
-  const key = pips + color;
-  let tex = topCache.get(key);
-  if (tex) return tex;
-  const cv = document.createElement('canvas');
-  cv.width = TEX;
-  cv.height = TEX;
-  const c = cv.getContext('2d') as Ctx;
-  roundRect(c, 2, 2, 124, 124, 18);
-  c.fillStyle = mix(IVORY, color, 0.2);
-  c.fill();
-  c.lineWidth = 5;
-  c.strokeStyle = 'rgba(20,24,40,0.5)';
-  c.stroke();
-  const r = pips === 1 ? 21 : pips >= 7 ? 11.5 : 13.5;
-  for (const [x, y] of PIP_LAYOUT[pips] ?? PIP_LAYOUT[1]) {
-    c.beginPath();
-    c.arc(x, y, r, 0, TAU);
-    c.fillStyle = INK;
-    c.fill();
-    c.beginPath();
-    c.arc(x - r * 0.25, y - r * 0.25, r * 0.35, 0, TAU);
-    c.fillStyle = 'rgba(255,255,255,0.16)';
-    c.fill();
-  }
-  tex = makeTexture(cv);
-  topCache.set(key, tex);
-  return tex;
-}
-
-/** 正面：深色类型底板 + 象牙色徽记 */
-function frontTexture(id: DiceId): THREE.CanvasTexture {
-  let tex = frontCache.get(id);
-  if (tex) return tex;
-  const cv = document.createElement('canvas');
-  cv.width = TEX;
-  cv.height = TEX;
-  const c = cv.getContext('2d') as Ctx;
-  roundRect(c, 3, 5, 122, 118, 16);
-  c.fillStyle = mix(DICE[id].color, '#0b0e17', 0.5);
-  c.fill();
-  drawGlyph(c, id, 23, 13, 82, IVORY);
-  tex = makeTexture(cv);
-  frontCache.set(id, tex);
-  return tex;
-}
-
-function iconTexture(kind: 'silence' | 'hacked'): THREE.CanvasTexture {
-  let tex = iconCache.get(kind);
-  if (tex) return tex;
-  const cv = document.createElement('canvas');
-  cv.width = 64;
-  cv.height = 64;
-  const c = cv.getContext('2d') as Ctx;
-  c.fillStyle = 'rgba(10,12,24,0.85)';
-  c.beginPath();
-  c.arc(32, 32, 29, 0, TAU);
-  c.fill();
-  c.lineWidth = 7;
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  if (kind === 'silence') {
-    c.strokeStyle = '#ff5d6c';
-    c.beginPath();
-    c.arc(32, 32, 18, 0, TAU);
-    c.stroke();
-    c.beginPath();
-    c.moveTo(19, 19);
-    c.lineTo(45, 45);
-    c.stroke();
-  } else {
-    c.strokeStyle = '#e46bff';
-    c.beginPath();
-    c.moveTo(16, 22);
-    c.lineTo(48, 22);
-    c.lineTo(22, 42);
-    c.lineTo(48, 42);
-    c.stroke();
-  }
-  tex = makeTexture(cv);
-  iconCache.set(kind, tex);
-  return tex;
-}
-
-const frameCache = new Map<Rarity, THREE.BufferGeometry>();
-
-function polygon(points: [number, number][]): THREE.Shape {
-  const s = new THREE.Shape();
-  points.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
-  s.closePath();
-  return s;
-}
-
-/** 稀有度描边：普通 = 方形，稀有 = 切角，独特 = 八角星，传说 = 方形 + 四角菱钉 */
-function frameGeometry(rarity: Rarity): THREE.BufferGeometry {
-  let geo = frameCache.get(rarity);
-  if (geo) return geo;
-  const R = 0.46;
-  const c = 0.13;
-  let outer: THREE.Shape;
-  const extra: THREE.Shape[] = [];
-  if (rarity === 'rare') {
-    outer = polygon([[-R + c, -R], [R - c, -R], [R, -R + c], [R, R - c], [R - c, R], [-R + c, R], [-R, R - c], [-R, -R + c]]);
-  } else if (rarity === 'unique') {
-    const pts: [number, number][] = [];
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8;
-      const r = i % 2 === 0 ? 0.52 : 0.41;
-      pts.push([Math.cos(a) * r, Math.sin(a) * r]);
-    }
-    outer = polygon(pts);
-  } else {
-    outer = polygon([[-R, -R], [R, -R], [R, R], [-R, R]]);
-    if (rarity === 'legendary') {
-      for (const sx of [-1, 1]) {
-        for (const sy of [-1, 1]) {
-          const x = sx * 0.5;
-          const y = sy * 0.5;
-          extra.push(polygon([[x, y - 0.1], [x + 0.1, y], [x, y + 0.1], [x - 0.1, y]]));
-        }
-      }
-    }
-  }
-  const hole = new THREE.Path();
-  hole.moveTo(-0.385, -0.385);
-  hole.lineTo(-0.385, 0.385);
-  hole.lineTo(0.385, 0.385);
-  hole.lineTo(0.385, -0.385);
-  hole.closePath();
-  outer.holes.push(hole);
-  geo = new THREE.ShapeGeometry([outer, ...extra]).rotateX(-Math.PI / 2);
-  frameCache.set(rarity, geo);
-  return geo;
-}
+// —— 几何 ——
 
 const TOP_GEO = new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2).translate(0, 0.7225, 0);
 const FRONT_GEO = new THREE.PlaneGeometry(0.62, 0.57).translate(0, 0.36, 0.3915);
-const GRAVITY_GEO = new THREE.TorusGeometry(0.4, 0.035, 6, 28).rotateX(Math.PI / 2);
-const METEOR_GEO = new THREE.TorusGeometry(0.5, 0.045, 6, 28).rotateX(Math.PI / 2);
+/** 稀有度底光：贴在格位上的加色径向渐变平片 */
+const BASE_GLOW_GEO = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2);
+/** 状态环：贴地，内环半径 0.50、外环 0.58，线宽 0.05 */
+const RING_INNER_GEO = new THREE.RingGeometry(0.475, 0.525, 40).rotateX(-Math.PI / 2);
+const RING_OUTER_GEO = new THREE.RingGeometry(0.555, 0.605, 44).rotateX(-Math.PI / 2);
+/** 陨石落点圈 */
+const METEOR_GEO = new THREE.RingGeometry(0.47, 0.53, 40).rotateX(-Math.PI / 2);
 /** 孤独：点数最高、正在出手的那枚脚下的光环 */
-const HALO_GEO = new THREE.TorusGeometry(0.56, 0.03, 6, 32).rotateX(Math.PI / 2);
+const HALO_GEO = new THREE.TorusGeometry(0.66, 0.03, 6, 32).rotateX(Math.PI / 2);
 /** 烈焰：绕在骰子腰上的余烬环，余烬越足环越大越亮 */
 const EMBER_GEO = new THREE.TorusGeometry(0.5, 0.035, 6, 28).rotateX(Math.PI / 2);
-const EMBER_HOT = new THREE.Color(0xffb347);
-const EMBER_COOL = new THREE.Color(0x8a3b16);
+const EMBER_HOT = new THREE.Color(DICE.flame.color);
+const EMBER_COOL = new THREE.Color(0x6b2f1a);
 /** 泡泡：罩在骰子上的半透明球 */
 const BUBBLE_GEO = new THREE.SphereGeometry(0.62, 18, 12);
 /** 台风：一阶段与二阶段绕着骰子旋转的风环（一段圆弧，转起来才看得出来） */
 const WIND_GEO = new THREE.TorusGeometry(0.6, 0.03, 6, 22, Math.PI * 1.35).rotateX(Math.PI / 2);
 /** 台风：一阶段的风色与二阶段的金色 */
-const TYPHOON_TINT1 = new THREE.Color(0xa8c0ff);
-const TYPHOON_TINT2 = new THREE.Color(0xfff2a8);
+const TYPHOON_TINT1 = new THREE.Color(DICE.typhoon.color);
+const TYPHOON_TINT2 = new THREE.Color(RARITY_HEX.legendary);
 
 /** 耗尽：被对手的耗尽命中时的染色 */
-const EXHAUST_TINT = new THREE.Color(0x9aa0ff);
+const EXHAUST_TINT = new THREE.Color(STATUS_HEX.absorb);
 /** 时间：被对手的时间骰降低攻速时的淡蓝染色 */
-const TIME_TINT = new THREE.Color(0x8fd8ff);
+const TIME_TINT = new THREE.Color(STATUS_HEX.frost);
 
 /** 狂战士爆发期间的染色 */
-const BERSERK_TINT = new THREE.Color(0xff5a3c);
+const BERSERK_TINT = new THREE.Color(STATUS_HEX.burn);
+/** 被篡改的染色 */
+const HACK_TINT = new THREE.Color(STATUS_HEX.hacked);
 
 /** 骰子右上角的数量徽标：传送存储 / 屏障层数 / 赏金标记，按（种类、数字）缓存 */
 type BadgeKind = 'stored' | 'barrier' | 'marks';
-const BADGE_RING: Record<BadgeKind, string> = { stored: '#7af0d8', barrier: '#6fd3ff', marks: '#ffd24a' };
+const BADGE_RING: Record<BadgeKind, string> = { stored: DICE.teleport.color, barrier: STATUS_HEX.shield, marks: DICE.bounty.color };
 const badgeCache = new Map<string, THREE.CanvasTexture>();
+/** 三种角标的外框形状各不相同：圆（传送存储）、六边形（屏障）、菱形（赏金标记），不只靠颜色区分 */
+function badgePath(c: Ctx, kind: BadgeKind): void {
+  if (kind === 'barrier') {
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      const x = 32 + Math.cos(a) * 29;
+      const y = 32 + Math.sin(a) * 29;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+  } else if (kind === 'marks') {
+    c.moveTo(32, 2);
+    c.lineTo(62, 32);
+    c.lineTo(32, 62);
+    c.lineTo(2, 32);
+  } else {
+    c.arc(32, 32, 27, 0, Math.PI * 2);
+  }
+}
 function badgeTexture(kind: BadgeKind, n: number): THREE.CanvasTexture {
   const key = kind + n;
   let tex = badgeCache.get(key);
@@ -239,18 +108,20 @@ function badgeTexture(kind: BadgeKind, n: number): THREE.CanvasTexture {
     cv.height = 64;
     const c = cv.getContext('2d');
     if (c) {
-      c.fillStyle = 'rgba(10, 14, 24, 0.88)';
-      c.beginPath();
-      c.arc(32, 32, 26, 0, Math.PI * 2);
-      c.fill();
+      c.fillStyle = 'rgba(10, 14, 24, 0.9)';
       c.strokeStyle = BADGE_RING[kind];
-      c.lineWidth = 5;
+      c.lineWidth = 6;
+      c.lineJoin = 'round';
+      c.beginPath();
+      badgePath(c, kind);
+      c.closePath();
+      c.fill();
       c.stroke();
       c.fillStyle = '#ffffff';
-      c.font = 'bold 34px sans-serif';
+      c.font = 'bold 30px sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(String(n), 32, 35);
+      c.fillText(String(n), 32, 34);
     }
     tex = new THREE.CanvasTexture(cv);
     badgeCache.set(key, tex);
@@ -309,14 +180,26 @@ export class DieView {
   done = false;
 
   private readonly pivot = new THREE.Group();
+  private readonly assets: Assets;
+  private model: THREE.Group | null = null;
+  private rarity: Rarity | null = null;
+  private status: DieStatus = NO_STATUS;
+  private faceKey = '';
+  private iconName: string | null = null;
   private readonly bodyMat: THREE.MeshStandardMaterial;
+  private readonly frameMat: THREE.MeshStandardMaterial;
+  private readonly studMat: THREE.MeshStandardMaterial;
+  private readonly glowMat: THREE.MeshStandardMaterial;
   private readonly topMat: THREE.MeshStandardMaterial;
   private readonly frontMat: THREE.MeshStandardMaterial;
-  private readonly frameMat: THREE.MeshBasicMaterial;
-  private readonly frame: THREE.Mesh;
+  private readonly baseGlowMat: THREE.MeshBasicMaterial;
+  private readonly baseGlow: THREE.Mesh;
+  private readonly ringMatA: THREE.MeshBasicMaterial;
+  private readonly ringMatB: THREE.MeshBasicMaterial;
+  private readonly ringA: THREE.Mesh;
+  private readonly ringB: THREE.Mesh;
   private readonly icon: THREE.Sprite;
   private readonly iconMat: THREE.SpriteMaterial;
-  private readonly gravityRing: THREE.Mesh;
   private readonly meteorRing: THREE.Mesh;
   private readonly halo: THREE.Mesh;
   private readonly emberRing: THREE.Mesh;
@@ -357,50 +240,63 @@ export class DieView {
     this.homeX = tmpXZ.x;
     this.homeZ = tmpXZ.z;
 
-    this.bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05, flatShading: true });
-    const model = assets.instance('dice');
-    const body = model.getObjectByName('dice') as THREE.Mesh | undefined;
-    if (body && body.isMesh) {
-      body.material = this.bodyMat;
-      this.pivot.add(body);
-    } else {
-      this.pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.72, 0.78).translate(0, 0.36, 0), this.bodyMat));
-    }
+    this.assets = assets;
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, flatShading: true });
+    this.frameMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.7, flatShading: true });
+    this.studMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1, flatShading: true });
+    this.glowMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveIntensity: GLOW_LEVEL.L1, roughness: 0.4 });
 
-    this.topMat = new THREE.MeshStandardMaterial({ map: topTexture(pips, DICE[type].color), alphaTest: 0.5, roughness: 0.55 });
+    this.topMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: GLOW_LEVEL.L1, alphaTest: 0.5, roughness: 0.6 });
     const top = new THREE.Mesh(TOP_GEO, this.topMat);
     top.receiveShadow = true;
     this.pivot.add(top);
 
-    this.frontMat = new THREE.MeshStandardMaterial({ map: frontTexture(type), alphaTest: 0.5, roughness: 0.6 });
+    this.frontMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: GLOW_LEVEL.L1, alphaTest: 0.5, roughness: 0.6 });
     this.pivot.add(new THREE.Mesh(FRONT_GEO, this.frontMat));
-
-    this.frameMat = new THREE.MeshBasicMaterial({ color: RARITY_COLOR[DICE[type].rarity] });
-    this.frame = new THREE.Mesh(frameGeometry(DICE[type].rarity), this.frameMat);
-    this.frame.position.y = 0.068;
-    this.pivot.add(this.frame);
 
     this.group.add(this.pivot);
 
-    this.iconMat = new THREE.SpriteMaterial({ map: iconTexture('silence'), depthTest: false, transparent: true });
+    // 稀有度底光：贴在格位上的加色平片
+    this.baseGlowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.baseGlow = new THREE.Mesh(BASE_GLOW_GEO, this.baseGlowMat);
+    this.baseGlow.position.y = 0.03;
+    this.baseGlow.visible = false;
+    this.baseGlow.renderOrder = 2;
+    this.group.add(this.baseGlow);
+
+    // 状态环：贴地，一内一外
+    this.ringMatA = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    this.ringMatB = this.ringMatA.clone();
+    this.ringA = new THREE.Mesh(RING_INNER_GEO, this.ringMatA);
+    this.ringB = new THREE.Mesh(RING_OUTER_GEO, this.ringMatB);
+    this.ringA.position.y = 0.04;
+    this.ringB.position.y = 0.04;
+    this.ringA.visible = false;
+    this.ringB.visible = false;
+    this.ringA.renderOrder = 3;
+    this.ringB.renderOrder = 3;
+    this.group.add(this.ringA, this.ringB);
+
+    // 右上角状态图标：形状各不相同，不只靠颜色
+    this.iconMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true, toneMapped: false });
     this.icon = new THREE.Sprite(this.iconMat);
-    this.icon.scale.set(0.42, 0.42, 1);
-    this.icon.position.y = 1.08;
+    this.icon.scale.set(0.22, 0.22, 1);
+    this.icon.position.set(0.32, 1.02, 0.32);
     this.icon.visible = false;
     this.icon.renderOrder = 20;
     this.group.add(this.icon);
 
-    this.gravityRing = new THREE.Mesh(GRAVITY_GEO, new THREE.MeshBasicMaterial({ color: 0xb18cff }));
-    this.gravityRing.position.y = 1.0;
-    this.gravityRing.visible = false;
-    this.group.add(this.gravityRing);
-
-    this.meteorRing = new THREE.Mesh(METEOR_GEO, new THREE.MeshBasicMaterial({ color: 0xff5d6c }));
-    this.meteorRing.position.y = 0.1;
+    // 陨石落点圈：危险红，收缩并闪烁
+    this.meteorRing = new THREE.Mesh(
+      METEOR_GEO,
+      new THREE.MeshBasicMaterial({ color: STATUS_HEX.danger, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    );
+    this.meteorRing.position.y = 0.05;
     this.meteorRing.visible = false;
+    this.meteorRing.renderOrder = 3;
     this.group.add(this.meteorRing);
 
-    this.halo = new THREE.Mesh(HALO_GEO, new THREE.MeshBasicMaterial({ color: 0xb8a6ff }));
+    this.halo = new THREE.Mesh(HALO_GEO, new THREE.MeshBasicMaterial({ color: DICE.solitude.color }));
     this.halo.position.y = 0.12;
     this.halo.visible = false;
     this.group.add(this.halo);
@@ -412,8 +308,8 @@ export class DieView {
     this.group.add(this.emberRing);
 
     this.bubbleMat = new THREE.MeshStandardMaterial({
-      color: 0xffc4f0,
-      emissive: 0xff9de6,
+      color: DICE.bubble.color,
+      emissive: DICE.bubble.color,
       emissiveIntensity: 0.25,
       transparent: true,
       opacity: 0.26,
@@ -426,16 +322,16 @@ export class DieView {
     this.bubble.renderOrder = 4;
     this.group.add(this.bubble);
 
-    this.windMat = new THREE.MeshBasicMaterial({ color: 0xa8c0ff });
+    this.windMat = new THREE.MeshBasicMaterial({ color: DICE.typhoon.color });
     this.windRing = new THREE.Mesh(WIND_GEO, this.windMat);
     this.windRing.position.y = 0.42;
     this.windRing.visible = false;
     this.group.add(this.windRing);
 
-    this.badgeMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true });
+    this.badgeMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true, toneMapped: false });
     this.badge = new THREE.Sprite(this.badgeMat);
-    this.badge.scale.set(0.36, 0.36, 1);
-    this.badge.position.set(0.34, 0.98, 0.34);
+    this.badge.scale.set(0.4, 0.4, 1);
+    this.badge.position.set(-0.34, 0.98, 0.34);
     this.badge.visible = false;
     this.badge.renderOrder = 21;
     this.group.add(this.badge);
@@ -445,12 +341,55 @@ export class DieView {
 
   private applyType(): void {
     const def = DICE[this.type];
-    this.baseColor.set(def.color);
+    this.baseColor.set(def.body);
     this.bodyMat.color.copy(this.baseColor);
-    this.topMat.map = topTexture(this.pips, def.color);
-    this.frontMat.map = frontTexture(this.type);
-    this.frame.geometry = frameGeometry(def.rarity);
-    this.frameMat.color.set(RARITY_COLOR[def.rarity]);
+    if (this.rarity !== def.rarity) this.buildModel(def.rarity);
+    this.refreshFaces();
+  }
+
+  /** 按稀有度换骰胚：普通只有胚体，稀有加金属包边，独特加晶体角钉，传说再加底光槽 */
+  private buildModel(rarity: Rarity): void {
+    if (this.model) {
+      this.pivot.remove(this.model);
+      this.model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) (m.material as THREE.Material).dispose();
+      });
+    }
+    const model = this.assets.instance('dice_' + rarity);
+    for (const m of Assets.meshes(model, 'dice_body')) m.material = this.bodyMat;
+    for (const m of Assets.meshes(model, 'dice_frame')) m.material = this.frameMat;
+    for (const m of Assets.meshes(model, 'dice_stud')) m.material = this.studMat;
+    for (const m of Assets.meshes(model, 'dice_glow')) m.material = this.glowMat;
+    this.model = model;
+    this.rarity = rarity;
+    this.pivot.add(model);
+  }
+
+  /** 按当前点数、类型和状态换骰面贴图，并同步稀有度边框与底光 */
+  private refreshFaces(): void {
+    const def = DICE[this.type];
+    const top = topFace(this.pips, def.color, this.status.hacked);
+    const front = frontFace(this.type, def.color, this.status.silence > 0);
+    if (this.topMat.map !== top.map) {
+      this.topMat.map = top.map;
+      this.topMat.emissiveMap = top.emissiveMap;
+      this.topMat.needsUpdate = true;
+    }
+    if (this.frontMat.map !== front.map) {
+      this.frontMat.map = front.map;
+      this.frontMat.emissiveMap = front.emissiveMap;
+      this.frontMat.needsUpdate = true;
+    }
+    const r = def.rarity;
+    const rc = hex(RARITY_HEX[r]);
+    this.baseGlow.visible = r !== 'common';
+    this.baseGlowMat.color.set(RARITY_HEX[r]);
+    this.frameMat.color.setHex(rc);
+    this.studMat.color.setHex(rc);
+    this.studMat.emissive.setHex(rc);
+    this.studMat.emissiveIntensity = 0.3;
+    this.glowMat.emissive.setHex(rc);
   }
 
   setType(type: DiceId): void {
@@ -462,7 +401,7 @@ export class DieView {
   setPips(pips: number): void {
     if (pips === this.pips) return;
     this.pips = pips;
-    this.topMat.map = topTexture(pips, DICE[this.type].color);
+    this.refreshFaces();
   }
 
   setSlot(slot: number): void {
@@ -585,35 +524,86 @@ export class DieView {
     this.group.position.set(x, y, z);
     this.pivot.scale.setScalar(s);
 
-    // 状态染色
-    if (st.silence > 0) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.82);
-    else if (st.hacked) this.targetColor.copy(this.baseColor).lerp(HACK, 0.45 + Math.sin(time * 18) * 0.12);
-    else if (st.exhaust > 0) this.targetColor.copy(this.baseColor).lerp(EXHAUST_TINT, 0.4 + Math.sin(time * 6) * 0.1);
-    else if (st.timeDown > 0) this.targetColor.copy(this.baseColor).lerp(TIME_TINT, 0.35 + Math.sin(time * 4) * 0.1);
-    else if (st.berserk > 0) this.targetColor.copy(this.baseColor).lerp(BERSERK_TINT, 0.45 + Math.sin(time * 10) * 0.15);
-    else if (st.phase === 2) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT2, 0.5 + Math.sin(time * 14) * 0.15);
-    else if (st.phase === 1) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT1, 0.32);
+    this.status = st;
+    const faceKey = (st.hacked ? 'h' : '') + (st.silence > 0 ? 's' : '');
+    if (faceKey !== this.faceKey) {
+      this.faceKey = faceKey;
+      this.refreshFaces();
+    }
+
+    // 状态染色：只染胚体，饱和度压低
+    if (st.silence > 0) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.8);
+    else if (st.hacked) this.targetColor.copy(this.baseColor).lerp(HACK_TINT, 0.38 + Math.sin(time * 18) * 0.08);
+    else if (st.exhaust > 0) this.targetColor.copy(this.baseColor).lerp(EXHAUST_TINT, 0.34 + Math.sin(time * 6) * 0.08);
+    else if (st.timeDown > 0) this.targetColor.copy(this.baseColor).lerp(TIME_TINT, 0.3 + Math.sin(time * 4) * 0.08);
+    else if (st.berserk > 0) this.targetColor.copy(this.baseColor).lerp(BERSERK_TINT, 0.38 + Math.sin(time * 10) * 0.1);
+    else if (st.phase === 2) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT2, 0.42 + Math.sin(time * 14) * 0.1);
+    else if (st.phase === 1) this.targetColor.copy(this.baseColor).lerp(TYPHOON_TINT1, 0.28);
     else if (st.dormant) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.7);
     else if (this.type === 'flame' && st.ember <= 0) this.targetColor.copy(this.baseColor).lerp(GRAY, 0.75);
     else this.targetColor.copy(this.baseColor);
     this.bodyMat.color.lerp(this.targetColor, 1 - Math.exp(-dt * 14));
 
-    const iconOn = st.silence > 0 || st.hacked;
-    if (iconOn) {
-      const map = iconTexture(st.silence > 0 ? 'silence' : 'hacked');
-      if (this.iconMat.map !== map) {
-        this.iconMat.map = map;
+    // 发光体：休眠 / 熄灭全灭，噤声压暗，其余 L1
+    const dark = st.dormant || (this.type === 'flame' && st.ember <= 0);
+    const glow = dark ? 0 : st.silence > 0 ? GLOW_LEVEL.L0 : GLOW_LEVEL.L1;
+    const follow = 1 - Math.exp(-dt * 14);
+    this.topMat.emissiveIntensity += (glow - this.topMat.emissiveIntensity) * follow;
+    this.frontMat.emissiveIntensity += (glow - this.frontMat.emissiveIntensity) * follow;
+    this.glowMat.emissiveIntensity = dark ? 0 : GLOW_LEVEL.L1;
+    // 被篡改：边框改品红
+    const hack = hex(STATUS_HEX.hacked);
+    this.frameMat.color.setHex(st.hacked ? hack : hex(RARITY_HEX[DICE[this.type].rarity]));
+    this.frameMat.emissive.setHex(st.hacked ? hack : 0x000000);
+    this.frameMat.emissiveIntensity = st.hacked ? 0.6 : 0;
+
+    // 稀有度底光：传说缓慢呼吸
+    if (this.baseGlow.visible) {
+      const r = DICE[this.type].rarity;
+      const target = r === 'legendary' ? 0.5 + Math.sin(time * 1.6) * 0.1 : r === 'unique' ? 0.36 : 0.22;
+      this.baseGlowMat.opacity += (target - this.baseGlowMat.opacity) * (1 - Math.exp(-dt * 10));
+    }
+
+    // 状态环：最多两个，一内一外；优先级 被篡改 > 噤声 > 引力
+    const rings: number[] = [];
+    if (st.hacked) rings.push(hack);
+    if (st.silence > 0) rings.push(hex(STATUS_HEX.silence));
+    if (st.gravity > 0) rings.push(hex(STATUS_HEX.gravity));
+    this.ringA.visible = rings.length > 0;
+    this.ringB.visible = rings.length > 1;
+    if (rings.length > 0) this.ringMatA.color.setHex(rings[0]);
+    if (rings.length > 1) this.ringMatB.color.setHex(rings[1]);
+    const pulse = 1 + Math.sin(time * 5 + this.phase) * 0.03;
+    this.ringA.scale.set(pulse, 1, pulse);
+    this.ringB.scale.set(2 - pulse, 1, 2 - pulse);
+    if (rings.length === 1 && st.gravity > 0) {
+      // 引力：环从大收到标准半径
+      const g = 1 + 0.7 * Math.min(1, st.gravity / GRAVITY_DELAY);
+      this.ringA.scale.set(g, 1, g);
+    }
+
+    // 右上角图标：环上没显示的次要状态
+    let icon: IconName | null = null;
+    let iconColor: string = STATUS_HEX.danger;
+    if (st.meteor > 0) icon = 'fire';
+    else if (st.silence > 0 && rings.length === 0) {
+      icon = 'cross';
+      iconColor = STATUS_HEX.silence;
+    } else if (st.exhaust > 0) {
+      icon = 'lock';
+      iconColor = STATUS_HEX.absorb;
+    } else if (st.timeDown > 0) {
+      icon = 'snowflake';
+      iconColor = STATUS_HEX.frost;
+    }
+    if (icon !== this.iconName) {
+      this.iconName = icon;
+      if (icon) {
+        this.iconMat.map = statusIconTexture(icon, iconColor);
         this.iconMat.needsUpdate = true;
       }
     }
-    this.icon.visible = iconOn;
-
-    this.gravityRing.visible = st.gravity > 0;
-    if (st.gravity > 0) {
-      const g = 0.45 + 0.8 * Math.min(1, st.gravity / GRAVITY_DELAY);
-      this.gravityRing.scale.set(g, 1, g);
-      this.gravityRing.position.y = 0.9 + 0.25 * Math.min(1, st.gravity / GRAVITY_DELAY);
-    }
+    this.icon.visible = icon !== null;
     // 徽标优先级：传送存储 > 赏金标记 > 屏障层数
     let kind: BadgeKind | null = null;
     let count = 0;
@@ -641,6 +631,7 @@ export class DieView {
     if (st.meteor > 0) {
       const m = 0.9 + 1.1 * Math.min(1, st.meteor / METEOR_DELAY);
       this.meteorRing.scale.set(m, 1, m);
+      (this.meteorRing.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * 12));
     }
     this.halo.visible = st.active;
     if (st.active) {
@@ -675,12 +666,22 @@ export class DieView {
 
   dispose(): void {
     this.group.removeFromParent();
+    if (this.model) {
+      this.model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) (m.material as THREE.Material).dispose();
+      });
+    }
     this.bodyMat.dispose();
+    this.frameMat.dispose();
+    this.studMat.dispose();
+    this.glowMat.dispose();
     this.topMat.dispose();
     this.frontMat.dispose();
-    this.frameMat.dispose();
+    this.baseGlowMat.dispose();
+    this.ringMatA.dispose();
+    this.ringMatB.dispose();
     this.iconMat.dispose();
-    (this.gravityRing.material as THREE.Material).dispose();
     (this.meteorRing.material as THREE.Material).dispose();
     (this.halo.material as THREE.Material).dispose();
     this.emberMat.dispose();
