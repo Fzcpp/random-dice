@@ -46,7 +46,7 @@ Fzcpp/random-dice 是《Random Dice: PvP Defense》的非官方、非商业低�
 
 ## 资产生成
 
-- 所有 3D 模型在 assets/models/src/*.forma；用全局 forma 命令导出 GLB 到 assets/models/generated/。
+- 所有 3D 模型在 assets/models/src/*.forma；用全局 sculta 命令导出 GLB 到 assets/models/generated/。
 - 骰子使用统一圆角骰胚 dice.forma，点数用运行时实例化圆点；类型徽记是自绘矢量（src/ui/glyphs.ts）。
 - assets/models/previews/*.png 是导出预览图，用于检查模型。
 - assets/scripts/*.py：生成 .forma 源文件、批量导出、检查 GLB。

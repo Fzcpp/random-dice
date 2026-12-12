@@ -4,7 +4,7 @@
     python assets/scripts/build_models.py
 
 Regenerates the .forma sources with gen_models.py, then exports each one with
-the global forma CLI into assets/models/generated/*.glb and renders a preview
+the global sculta CLI into assets/models/generated/*.glb and renders a preview
 into assets/models/previews/*.png.
 """
 from __future__ import annotations
@@ -23,12 +23,12 @@ OUT = ROOT / "assets" / "models" / "generated"
 PREV = ROOT / "assets" / "models" / "previews"
 
 
-def forma_command() -> str:
-    for name in ("forma", "forma.cmd"):
+def sculta_command() -> str:
+    for name in ("sculta", "sculta.cmd"):
         found = shutil.which(name)
         if found:
             return found
-    print("forma not found on PATH", file=sys.stderr)
+    print("sculta not found on PATH", file=sys.stderr)
     sys.exit(1)
 
 
@@ -36,7 +36,7 @@ def main() -> None:
     gen_models.generate()
     OUT.mkdir(parents=True, exist_ok=True)
     PREV.mkdir(parents=True, exist_ok=True)
-    cmd = forma_command()
+    cmd = sculta_command()
     files = sorted(SRC.glob("*.forma"))
     if not files:
         print("no .forma sources found", file=sys.stderr)

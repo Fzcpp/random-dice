@@ -121,7 +121,7 @@
 | 边框 | 按稀有度：无 / 金属包边 / 晶体角钉 / 镶金 + 底光槽 | 金属、晶体、发光 |
 | 面饰 | 顶面点数、正面徽记 | 发光（Canvas 贴图） |
 
-**四个稀有度骰胚**：`dice_common`、`dice_rare`、`dice_unique`、`dice_legendary`（新增 3 个 forma 模型）。轮廓保持一致（0.78 × 0.72 × 0.78），只改边框与角钉。
+**四个稀有度骰胚**：`dice_common`、`dice_rare`、`dice_unique`、`dice_legendary`（新增 3 个 Sculta 模型）。轮廓保持一致（0.78 × 0.72 × 0.78），只改边框与角钉。
 
 **面饰重做**
 
@@ -323,7 +323,7 @@
 
 ## 7. 资产清单
 
-### 7.1 模型（forma → GLB）
+### 7.1 模型（Sculta → GLB）
 
 | 类别 | 现有 | 目标 | 动作 |
 | --- | --- | --- | --- |
@@ -359,8 +359,8 @@
 
 ## 8. 管线与规范
 
-- **模型**：`assets/scripts/gen_models.py` 生成 `assets/models/src/*.forma`（文件头写明「勿手改」）；`build_models.py` 调全局 `forma eval --scene --out … --render … --view iso --size 512` 导出 `generated/*.glb` 和 `previews/*.png`；`inspect_glb.py` 报节点名、材质名、包围盒、三角面数。改模型只改 `gen_models.py`，再跑 `python assets/scripts/build_models.py`。
-- **坐标系**：`gen_models.py` 里按 three.js 空间写（X 右、Y 上、Z 朝相机），由 `T()` 转成 forma 的 Z-up。
+- **模型**：`assets/scripts/gen_models.py` 生成 `assets/models/src/*.forma`（文件头写明「勿手改」）；`build_models.py` 调全局 `sculta eval --scene --out … --render … --view iso --size 512` 导出 `generated/*.glb` 和 `previews/*.png`；`inspect_glb.py` 报节点名、材质名、包围盒、三角面数。改模型只改 `gen_models.py`，再跑 `python assets/scripts/build_models.py`。
+- **坐标系**：`gen_models.py` 里按 three.js 空间写（X 右、Y 上、Z 朝相机），由 `T()` 转成 Sculta 的 Z-up。
 - **节点名**（视图按节点名取材质，改名要同步改 `assets.ts` 的替身）：
   - 骰胚：`dice_body`、`dice_frame`（稀有、传说）、`dice_stud`（独特、传说）、`dice_glow`（传说）。
   - 怪物：`body`、`dark`、`core`、`halo`；首领另有 `accent`，魔术师另有 `accent2`。

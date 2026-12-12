@@ -7,13 +7,13 @@ Everything in this file is authored in three.js space:
 
     X = right, Y = up, Z = toward the camera (the direction enemies walk)
 
-Forma is Z-up and the glTF exporter maps forma (x, y, z) -> three.js (x, z, -y),
+Sculta is Z-up and the glTF exporter maps sculta (x, y, z) -> three.js (x, z, -y),
 so the conversion applied here is:
 
-    three.js (X, Y, Z)  ->  forma (X, -Z, Y)
+    three.js (X, Y, Z)  ->  sculta (X, -Z, Y)
 
-That means: up is +Z in forma, and "facing +Z in three.js" is -Y in forma.
-All the helpers below take three.js coordinates and emit forma source.
+That means: up is +Z in sculta, and "facing +Z in three.js" is -Y in sculta.
+All the helpers below take three.js coordinates and emit sculta source.
 
 Node contract (the runtime picks materials by node name)
 -------------------------------------------------------
@@ -30,7 +30,7 @@ Node contract (the runtime picks materials by node name)
                     curtain, lamp, lamp_glow
 
 One variable = one node = one material, so every node below is a single
-forma variable with a single mat() at the end.
+sculta variable with a single mat() at the end.
 
 Run directly to (re)write every source file:
 
@@ -46,7 +46,7 @@ SRC = ROOT / "assets" / "models" / "src"
 
 
 def f(v) -> str:
-    """Format a number compactly for the forma DSL."""
+    """Format a number compactly for the Sculta DSL."""
     if isinstance(v, int):
         return str(v)
     s = f"{float(v):.4f}".rstrip("0").rstrip(".")
@@ -54,14 +54,14 @@ def f(v) -> str:
 
 
 def T(p):
-    """three.js (X, Y, Z) -> forma (x, y, z)."""
+    """three.js (X, Y, Z) -> sculta (x, y, z)."""
     return (p[0], -p[2], p[1])
 
 
 def rot3(rx, ry, rz):
-    """three.js euler (degrees) -> forma rot() argument.
+    """three.js euler (degrees) -> sculta rot() argument.
 
-    three.js X = forma X, three.js Y (up) = forma Z, three.js Z = -forma Y.
+    three.js X = sculta X, three.js Y (up) = sculta Z, three.js Z = -sculta Y.
     Only single-axis rotations are used so the euler order never matters.
     """
     return (rx, -rz, ry)
@@ -174,7 +174,7 @@ def gem(r, h, at=None, rot=None, flat=1.0):
 
 
 class Part:
-    """One forma variable = one node = one material."""
+    """One sculta variable = one node = one material."""
 
     def __init__(self, name, material):
         self.name = name

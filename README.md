@@ -53,7 +53,7 @@ node tools/serve.mjs 8793 .      # 提供仓库根目录；/tools/trait-seed.htm
 ```
 
 - 技术栈：TypeScript 5.6 + three.js 0.160 + esbuild 0.28；纯静态构建，入口 game.html，产物 dist/game.js，暂存到 site/。
-- 所有模型使用 forma 从 .forma 源文件导出；音效使用 WebAudio 合成。
+- 所有模型使用 sculta 从 .forma 源文件导出；音效使用 WebAudio 合成。
 - 不使用前端框架和外部字体。
 
 ## 文档
