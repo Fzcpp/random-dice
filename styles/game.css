@@ -2124,4 +2124,12 @@ img.icon {
   .btn.big { width: 100%; }
   .logo h1 { font-size: 32px; }
   .panel { width: 100%; max-width: 366px; }
+  .panel > * { min-width: 0; }
+  .diff-grid { width: 100%; }
+  .diff-card { min-width: 0; }
+  .diff-card p { overflow-wrap: anywhere; width: 100%; }
+  .presets { width: 100%; }
+  .dice-grid { width: 100%; }
+  .set-row { width: 100%; }
+  .set-row input, .set-row select { min-width: 0; flex: 1; }
 }
