@@ -2113,3 +2113,15 @@ img.icon {
     flex: 1 1 0;
   }
 }
+
+/* ================= 微信小游戏竖屏（390×844） =================
+   主菜单的两个网格在竖屏下会被量成双倍宽（740px）横向溢出：
+   容器显式锁宽、网格项允许收缩 */
+@media (max-width: 480px) {
+  .menu-card { width: 100%; max-width: 366px; }
+  .menu-stats, .menu-nav { width: 100%; }
+  .mstat, .btn { min-width: 0; }
+  .btn.big { width: 100%; }
+  .logo h1 { font-size: 32px; }
+  .panel { width: 100%; max-width: 366px; }
+}
