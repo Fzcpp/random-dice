@@ -64,13 +64,43 @@ export class Stage {
   private breathT = 0;
   private readonly home = new THREE.Vector3();
 
+  /**
+   * 探测是否为软件渲染（微信开发者工具模拟器走 SwiftShader 软渲染）：
+   * MSAA、PCFSoft 阴影与 DPR 2 在软渲染下会把帧率压到个位数，
+   * 高频发光脉冲采样成频闪——探测命中时直接低配启动，
+   * 之后再靠运行时帧率自适应继续降质（见 render 里的 adaptiveQuality）。
+   */
+  private static probeSoftwareRenderer(): boolean {
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2') ?? probe.getContext('webgl');
+      if (!gl) return false;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const text = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return /swiftshader|llvmpipe|software|angle \(google/i.test(text);
+    } catch {
+      return false;
+    }
+  }
+
+  /** 当前像素比上限：桌面 2，软件渲染强制 1，后续可被自适应降质继续下调 */
+  private pixelRatioCap = 2;
+  /** 帧时 EMA（毫秒）与自适应降质的累计检查窗口 */
+  private frameEmaMs = 16.7;
+  private qualityClock = 0;
+  private qualityStep = 0;
+  readonly lowPower: boolean;
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.lowPower = Stage.probeSoftwareRenderer();
+    if (this.lowPower) this.pixelRatioCap = 1;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.3;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.lowPower;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene.background = new THREE.Color(BG);
@@ -116,7 +146,7 @@ export class Stage {
     this.width = w;
     this.height = h;
     this.dirty = false;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCap));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.fit(w, h);
@@ -181,7 +211,49 @@ export class Stage {
     this.shakeAmp = Math.max(this.shakeAmp, amount);
   }
 
+  /**
+   * 自适应降质：每 1.5 秒按帧时 EMA 检查一次，帧时 > 28ms 就降一档
+   * （像素比 2 → 1.5 → 1.25 → 1 → 关阴影），只降不升，避免升降横跳本身造成闪烁。
+   * 动态画布尺寸在降像素比时以当前 CSS 尺寸重设缓冲（setSize 同值但像素比已变）。
+   */
+  private adaptiveQuality(dtMs: number): void {
+    this.frameEmaMs += (dtMs - this.frameEmaMs) * 0.06;
+    this.qualityClock += dtMs / 1000;
+    if (this.qualityClock < 1.5) return;
+    this.qualityClock = 0;
+    if (this.frameEmaMs <= 28) return;
+    const ratios = [1.5, 1.25, 1];
+    if (this.qualityStep < ratios.length) {
+      const cap = ratios[this.qualityStep];
+      this.qualityStep += 1;
+      if (cap < this.pixelRatioCap) {
+        this.pixelRatioCap = cap;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+        this.renderer.setSize(this.width, this.height, false);
+      }
+      return;
+    }
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false;
+      // 关阴影后已编译的材质程序仍带阴影采样：逐材质标记重编译
+      const seen = new Set<THREE.Material>();
+      this.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        const mat = (mesh as { material?: THREE.Material | THREE.Material[] }).material;
+        const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+        for (const m of mats) {
+          if (!seen.has(m)) {
+            seen.add(m);
+            m.needsUpdate = true;
+          }
+        }
+      });
+      this.qualityStep += 1;
+    }
+  }
+
   render(dt: number): void {
+    this.adaptiveQuality(dt * 1000);
     // 镜头呼吸：位置不回退，拾取与投影始终和画面一致
     if (!this.manualCamera) {
       this.breathT += dt;
