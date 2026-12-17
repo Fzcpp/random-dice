@@ -12,5 +12,6 @@
   "order": 30,
   "players": "1 人",
   "genre": "骰子塔防",
-  "repo": "https://github.com/Fzcpp/random-dice"
+  "repo": "https://github.com/Fzcpp/random-dice",
+  "typora": true
 }
